@@ -47,7 +47,7 @@ describe("StationDetails", () => {
       />,
     );
 
-    expect(screen.getByText("E10")).toBeInTheDocument();
+    expect(screen.getByText("SP95-E10")).toBeInTheDocument();
     expect(screen.getByText(/1,799/)).toBeInTheDocument();
     expect(screen.getByText("il y a 2 heures")).toBeInTheDocument();
     expect(screen.getAllByText("Rupture définitive").length).toBeGreaterThan(0);
@@ -82,7 +82,7 @@ describe("StationDetails", () => {
     );
 
     const items = screen.getAllByRole("listitem");
-    expect(items[0]).toHaveTextContent("E10");
+    expect(items[0]).toHaveTextContent("SP95-E10");
   });
 
   it("renders nothing without a station", () => {

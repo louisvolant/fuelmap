@@ -52,7 +52,7 @@ test("filters stations down to a single fuel", async ({ page }) => {
 
 test("replaces the selected fuel when another one is clicked", async ({ page }) => {
   const gazole = page.getByRole("button", { name: "Gazole" });
-  const e10 = page.getByRole("button", { name: "E10" });
+  const e10 = page.getByRole("button", { name: "SP95-E10" });
 
   await gazole.click();
   await expect(gazole).toHaveAttribute("aria-pressed", "true");

@@ -25,7 +25,7 @@ export const FRENCH_FUELS: FuelDefinition[] = [
   },
   {
     id: "e10",
-    labelKey: "fuels.e10",
+    labelKey: "fuels.sp95E10",
     color: "#2563eb",
     aliases: ["E10", "SP95-E10", "SP95 E10"],
   },
