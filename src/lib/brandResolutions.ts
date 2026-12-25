@@ -140,7 +140,7 @@ export function collectNewResolutions<
   const resolutions: BrandResolution[] = [];
   for (const station of after) {
     if (!station.brand) continue;
-    if (brandBefore.get(station.id)) continue;
+    if (brandBefore.get(station.id) === station.brand) continue;
     const provenance = provenanceByStationId.get(station.id);
     resolutions.push({
       stationId: station.id,

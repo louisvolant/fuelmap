@@ -75,6 +75,16 @@ describe("brandResolutions", () => {
       brand: "TotalEnergies",
       resolverVersion: BRAND_RESOLVER_VERSION,
     });
+
+    const upgraded = collectNewResolutions(
+      [{ id: "FR:73500007", brand: "Casino", lat: 45.2, lon: 6.669 }],
+      [{ id: "FR:73500007", brand: "Auchan", lat: 45.2, lon: 6.669 }],
+    );
+    expect(upgraded).toHaveLength(1);
+    expect(upgraded[0]).toMatchObject({
+      stationId: "FR:73500007",
+      brand: "Auchan",
+    });
   });
 
   it("produces a stable bbox key across micro-pans", () => {

@@ -136,4 +136,25 @@ describe("enrichStationsWithBrands", () => {
     expect(assignments).toHaveLength(1);
     expect(assignments[0].osmKey).toBe("node/140m");
   });
+
+  it("replaces an unrecognized brand when live OSM provides a known one", () => {
+    const stations = [station("FR:73500007", 6.669, 45.2, "Casino", "73500007")];
+    const nodes = [node("way/100869311", 6.6691, 45.1996, "Auchan", "73500007")];
+
+    const { stations: enriched, assignments } =
+      enrichStationsWithBrandsDetailed(stations, nodes);
+    expect(enriched[0].brand).toBe("Auchan");
+    expect(assignments).toHaveLength(1);
+    expect(assignments[0].osmKey).toBe("way/100869311");
+  });
+
+  it("keeps an unrecognized brand when the live OSM candidate is also unrecognized", () => {
+    const stations = [station("FR:73500007", 6.669, 45.2, "Casino", "73500007")];
+    const nodes = [node("way/100869311", 6.6691, 45.1996, "Station Locale", "73500007")];
+
+    const { stations: enriched, assignments } =
+      enrichStationsWithBrandsDetailed(stations, nodes);
+    expect(enriched[0].brand).toBe("Casino");
+    expect(assignments).toHaveLength(0);
+  });
 });

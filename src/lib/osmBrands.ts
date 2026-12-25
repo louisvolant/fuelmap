@@ -1,10 +1,25 @@
 import type { NormalizedStation } from "@/countries/types";
+import { matchBrand } from "@/lib/brands";
 import { distanceMeters } from "@/lib/geo";
 import type { OsmFuelStation } from "@/lib/osmStations";
 
 /** Only stations carrying a brand string can enrich anything. */
 function branded(nodes: OsmFuelStation[]): OsmFuelStation[] {
   return nodes.filter((node) => Boolean(node.brand));
+}
+
+/** Whether a station still needs live enrichment (missing or unrecognized brand). */
+function needsBrandEnrichment(brand?: string): boolean {
+  return !brand || !matchBrand(brand);
+}
+
+/** Only replace an existing unrecognized brand with a recognized candidate. */
+function canReplaceBrand(
+  existing: string | undefined,
+  candidate: string | undefined,
+): boolean {
+  if (!candidate) return false;
+  return !existing || Boolean(matchBrand(candidate));
 }
 
 /**
@@ -66,13 +81,14 @@ export function enrichStationsWithBrandsDetailed(
 
   if (refToNodeIndex.size > 0) {
     for (const station of result) {
-      if (station.brand) continue;
+      if (!needsBrandEnrichment(station.brand)) continue;
       const stationRef = (station.sourceId || station.id)
         .trim()
         .replace(/^FR:/i, "");
       if (!stationRef) continue;
       const index = refToNodeIndex.get(stationRef);
       if (index === undefined || usedNodes.has(index)) continue;
+      if (!canReplaceBrand(station.brand, candidates[index].brand)) continue;
 
       station.brand = candidates[index].brand;
       usedNodes.add(index);
@@ -95,13 +111,16 @@ export function enrichStationsWithBrandsDetailed(
   const latWindow = maxDistanceMeters / 110_000;
   const lonWindow = maxDistanceMeters / 60_000;
 
-  // Candidate pairs (station without brand ↔ OSM station within reach).
+  // Candidate pairs (station needing a brand ↔ OSM station within reach).
   const pairs: { station: NormalizedStation; index: number; distance: number }[] =
     [];
   for (const station of result) {
-    if (station.brand || brandedStations.has(station.id)) continue;
+    if (!needsBrandEnrichment(station.brand) || brandedStations.has(station.id)) {
+      continue;
+    }
     candidates.forEach((node, index) => {
       if (usedNodes.has(index)) return;
+      if (!canReplaceBrand(station.brand, node.brand)) return;
       if (Math.abs(node.lat - station.lat) > latWindow) return;
       if (Math.abs(node.lon - station.lon) > lonWindow) return;
       const distance = distanceMeters(

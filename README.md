@@ -111,7 +111,9 @@ French government fuel-price open data.
   their exact `ref:FR:prix-carburants` tag when present in OpenStreetMap, and
   otherwise to the nearest official station within 150 m (was 120 m), with a
   **unique assignment** (each OSM station brands at most one official
-  station). Results are cached for a week, both at
+  station). Live OSM enrichment can also replace an unrecognized local brand
+  name (such as a rebranded `"Casino"` → `"Auchan"` station) when OpenStreetMap
+  provides a recognized logo. Results are cached for a week, both at
   the edge and in IndexedDB. Resolved brands are also kept in a **persistent
   90-day overlay** (`brandResolutions` in IndexedDB, keyed by station id), so
   logos render instantly on revisit without waiting for a fresh OSM match, and
