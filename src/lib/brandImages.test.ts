@@ -239,4 +239,75 @@ describe("normalizeLogoForBadge", () => {
       vi.stubGlobal("Image", RealImage);
     }
   });
+
+  it("shares a single CORS image load between map markers and the details badge", async () => {
+    const RealImage = globalThis.Image;
+    const loads: { src: string; crossOrigin: string | null }[] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        naturalWidth = 64;
+        naturalHeight = 64;
+        crossOrigin: string | null = null;
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(value: string) {
+          loads.push({ src: value, crossOrigin: this.crossOrigin });
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+
+    const createElement = document.createElement.bind(document);
+    const canvasStub = vi
+      .spyOn(document, "createElement")
+      .mockImplementation(((tag: string, ...rest: unknown[]) => {
+        if (tag !== "canvas") {
+          return (createElement as (...args: unknown[]) => unknown)(
+            tag,
+            ...rest,
+          ) as Element;
+        }
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            drawImage: () => {},
+            clearRect: () => {},
+            putImageData: () => {},
+            getImageData: (width = 64, height = 64) => ({
+              data: new Uint8ClampedArray(width * height * 4).fill(255),
+              width,
+              height,
+            }),
+          }),
+          toDataURL: () => "data:image/png;base64,shared-cors-badge",
+        } as unknown as Element;
+      }) as unknown as typeof document.createElement);
+
+    const fakeMap = {
+      hasImage: () => false,
+      addImage: () => {},
+      triggerRepaint: () => {},
+    };
+
+    try {
+      vi.resetModules();
+      const fresh = await import("./brandImages");
+      const { remoteBrandLogoUrl } = await import("./brandLogos");
+      const url = remoteBrandLogoUrl("aral");
+
+      await Promise.all([
+        fresh.ensureBrandImages(fakeMap as never, ["aral"]),
+        fresh.normalizeLogoForBadge(url),
+      ]);
+
+      const remoteLoads = loads.filter((entry) => entry.src === url);
+      expect(remoteLoads).toHaveLength(1);
+      expect(remoteLoads[0].crossOrigin).toBe("anonymous");
+    } finally {
+      canvasStub.mockRestore();
+      vi.stubGlobal("Image", RealImage);
+    }
+  });
 });

@@ -63,6 +63,7 @@ describe("matchBrand", () => {
     expect(LOCAL_ONLY_BRANDS.has("elan")).toBe(true);
     expect(LOCAL_ONLY_BRANDS.has("fulli")).toBe(true);
     expect(LOCAL_ONLY_BRANDS.has("match")).toBe(true);
+    expect(LOCAL_ONLY_BRANDS.has("star")).toBe(true);
     expect(LOCAL_ONLY_BRANDS.has("totalenergies")).toBe(false);
   });
 });

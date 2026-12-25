@@ -205,9 +205,11 @@ Brandfetch product whose terms allow caching) into R2 and served by the Worker.
   the resolved name and the picked logo variant — the fastest way to fix the
   domains flagged `// verify`.
 - The client tries `/brands/<id>` first and falls back to the bundled SVG (brands
-  unindexed by Brandfetch like Dyneff, Élan, Fulli, Match serve their dedicated
-  vector marks directly without attempting a remote fetch), so it never waits for
-  a third party and keeps working offline. Every bundled mark and remote badge
+  unindexed by Brandfetch like Dyneff, Élan, Fulli, Match and Star serve their
+  dedicated vector marks directly without attempting a remote fetch), so it
+  never waits for a third party and keeps working offline. Remote logos are
+  fetched once with `crossOrigin = "anonymous"` and shared between map markers
+  and the station-details badge. Every bundled mark and remote badge
   logo is also pre-normalized while the browser is idle (`preloadAllBrandImages`),
   so a bubble that gains its brand from the overlay draws its logo immediately
   instead of flashing its price first. Normalized station-detail badge data URLs

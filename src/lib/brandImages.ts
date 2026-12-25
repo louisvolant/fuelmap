@@ -31,6 +31,8 @@ const loadingPromises = new Map<BrandId, Promise<ImageData>>();
 const badgeDataUrlCache = new Map<string, string>();
 /** In-flight badge normalizations, deduplicated per source URL and size. */
 const badgeLoadingPromises = new Map<string, Promise<string | null>>();
+/** Shared CORS image loads so map markers and details badges never double-fetch. */
+const remoteImageCache = new Map<string, Promise<HTMLImageElement>>();
 
 /** The part of `ImageData` the logo styliser works on. */
 export interface PixelBuffer {
@@ -283,7 +285,7 @@ async function loadBrandLogo(id: BrandId): Promise<ImageData> {
     let image: HTMLImageElement | undefined;
     if (!LOCAL_ONLY_BRANDS.has(id)) {
       try {
-        image = await loadImage(remoteBrandLogoUrl(id));
+        image = await loadCorsImage(remoteBrandLogoUrl(id));
       } catch {
         image = undefined;
       }
@@ -335,13 +337,20 @@ export async function preloadAllBrandImages(): Promise<void> {
 }
 
 function loadCorsImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
+  const existing = remoteImageCache.get(src);
+  if (existing) return existing;
+  const promise = new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.crossOrigin = "anonymous";
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Failed to load image: ${src}`));
+    image.onerror = () => {
+      remoteImageCache.delete(src);
+      reject(new Error(`Failed to load image: ${src}`));
+    };
     image.src = src;
   });
+  remoteImageCache.set(src, promise);
+  return promise;
 }
 
 /** Return a previously normalized badge PNG data URL synchronously, if cached. */

@@ -40,6 +40,7 @@ export const LOCAL_ONLY_BRANDS: ReadonlySet<BrandId> = new Set([
   "elan",
   "fulli",
   "match",
+  "star",
 ]);
 
 export interface BrandDefinition {
