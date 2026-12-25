@@ -673,4 +673,91 @@ describe("Wrangler observability configuration", () => {
     expect(tomlContent).toMatch(/enabled\s*=\s*false/);
     expect(tomlContent).toMatch(/invocation_logs\s*=\s*true/);
   });
+
+  it("registers the biweekly brand snapshot cron trigger", () => {
+    const tomlPath = resolve(__dirname, "../wrangler.toml");
+    const tomlContent = readFileSync(tomlPath, "utf-8");
+
+    expect(tomlContent).toContain('"0 5 1,16 * *"');
+  });
+});
+
+describe("brand snapshot biweekly cron", () => {
+  it("prioritizes unrecognized brands and updates them from Overpass in R2", async () => {
+    const bucket = makeBucket();
+    bucket.store.set("brands-resolutions/v1/snapshot.json", {
+      value: JSON.stringify({
+        version: "v1",
+        updatedAt: 1000,
+        brands: {
+          "FR:73500007": {
+            brand: "Casino",
+            osmKey: "way/100869311",
+            lat: 45.2,
+            lon: 6.669,
+            resolvedAt: 5000,
+          },
+          "FR:73140001": {
+            brand: "Carrefour",
+            osmKey: "way/166635035",
+            lat: 45.218,
+            lon: 6.472,
+            resolvedAt: 2000,
+          },
+        },
+      }),
+    });
+    bucket.store.set("brands-resolutions/v1/manifest.json", {
+      value: JSON.stringify({
+        version: "v1",
+        resolverVersion: "v1",
+        updatedAt: 1000,
+        count: 2,
+      }),
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = String(init?.body ?? "");
+        const isModane = body.includes("45.195");
+        return new Response(
+          JSON.stringify({
+            osm3s: { timestamp_osm_base: "2026-12-25T10:00:00Z" },
+            elements: isModane
+              ? [
+                  {
+                    type: "way",
+                    id: 100869311,
+                    center: { lat: 45.1996, lon: 6.6691 },
+                    tags: {
+                      brand: "Auchan",
+                      "ref:FR:prix-carburants": "73500007",
+                    },
+                  },
+                ]
+              : [
+                  {
+                    type: "way",
+                    id: 166635035,
+                    center: { lat: 45.2174, lon: 6.4723 },
+                    tags: { brand: "Carrefour" },
+                  },
+                ],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }),
+    );
+
+    const ctx = makeContext();
+    await worker.scheduled({ cron: "0 5 1,16 * *" }, makeEnv(bucket), ctx);
+    await Promise.all(ctx.pending);
+
+    const updated = JSON.parse(
+      bucket.store.get("brands-resolutions/v1/snapshot.json")?.value ?? "{}",
+    );
+    expect(updated.brands["FR:73500007"].brand).toBe("Auchan");
+    expect(updated.brands["FR:73140001"].brand).toBe("Carrefour");
+  });
 });

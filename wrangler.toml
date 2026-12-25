@@ -46,4 +46,4 @@ binding = "BRANDS_BUCKET"
 bucket_name = "fuelmap-bucket"
 
 [triggers]
-crons = ["0 4 1,16 * *"]
+crons = ["0 4 1,16 * *", "0 5 1,16 * *"]

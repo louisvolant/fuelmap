@@ -429,8 +429,12 @@ Worker is live and that it can see the Brand API secret.
 
 `wrangler.toml` also declares the **R2 bucket** holding the brand-logo
 snapshots, the last-good OpenStreetMap payloads and the French fixed-radar
-GeoJSON (`BRANDS_BUCKET` → `fuelmap-bucket`) and the **cron trigger** that
-refreshes them.
+GeoJSON (`BRANDS_BUCKET` → `fuelmap-bucket`) and two **cron triggers**:
+`0 4 1,16 * *` refreshes brand logos and fixed radars twice a month, and
+`0 5 1,16 * *` incrementally revalidates the French brand snapshot in R2
+(prioritizing unrecognized brands such as rebranded `"Casino"` stations, then
+the oldest entries, matching by `ref:FR:prix-carburants` before 150 m
+proximity).
 
 `wrangler.toml` sets **`keep_vars = true`** so environment variables configured
 in the dashboard survive every deploy. It also configures Worker observability

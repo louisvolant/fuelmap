@@ -16,6 +16,8 @@
  * are never wiped on deploy thanks to `keep_vars = true` in `wrangler.toml`.
  */
 import { parseItalianStations } from "../src/lib/italyFuel";
+import { matchBrand } from "../src/lib/brands";
+import { distanceMeters } from "../src/lib/geo";
 import {
   isTrustworthyOverpassAnswer,
   type OverpassElement,
@@ -457,6 +459,145 @@ const BRAND_SNAPSHOT_MANIFEST_KEY = `${BRAND_SNAPSHOT_PREFIX}${BRAND_SNAPSHOT_VE
 const BRAND_SNAPSHOT_KEY = `${BRAND_SNAPSHOT_PREFIX}${BRAND_SNAPSHOT_VERSION}/snapshot.json`;
 const BRAND_SNAPSHOT_CACHE_KEY = "https://fuelmap.internal/api/fr/brands/snapshot";
 const BRAND_SNAPSHOT_CACHE_TTL = 60 * 60;
+/** Dedicated biweekly cron schedule for incremental brand-snapshot revalidation. */
+const BRAND_SNAPSHOT_CRON = "0 5 1,16 * *";
+/** Keep worst-case Overpass subrequests (batch × 3 mirrors) below Cloudflare's 50 limit. */
+const BRAND_SNAPSHOT_REFRESH_BATCH = 12;
+const BRAND_SNAPSHOT_REFRESH_PAD = 0.005;
+const BRAND_SNAPSHOT_MAX_DISTANCE_M = 150;
+
+interface BrandSnapshotEntry {
+  brand: string;
+  osmKey?: string;
+  lat: number;
+  lon: number;
+  distanceM?: number;
+  resolvedAt?: number;
+}
+
+interface BrandSnapshotPayload {
+  version: string;
+  updatedAt: number;
+  brands: Record<string, BrandSnapshotEntry>;
+}
+
+/**
+ * Incrementally revalidate the French brand snapshot stored in R2.
+ *
+ * Unrecognized brands (e.g. a rebranded station still recorded as `"Casino"`)
+ * are refreshed first, followed by the oldest entries. Overwrites an entry only
+ * when Overpass returns a trustworthy answer with a recognized brand, so a
+ * transient outage never shrinks or poisons the snapshot.
+ */
+export async function refreshBrandSnapshotEntries(
+  env: Env,
+  maxBatch = BRAND_SNAPSHOT_REFRESH_BATCH,
+): Promise<{ checked: number; updated: number }> {
+  const stored = await env.BRANDS_BUCKET.get(BRAND_SNAPSHOT_KEY);
+  if (!stored) return { checked: 0, updated: 0 };
+
+  let snapshot: BrandSnapshotPayload;
+  try {
+    snapshot = await stored.json<BrandSnapshotPayload>();
+  } catch {
+    return { checked: 0, updated: 0 };
+  }
+  if (!snapshot?.brands || typeof snapshot.brands !== "object") {
+    return { checked: 0, updated: 0 };
+  }
+
+  const candidates = Object.entries(snapshot.brands)
+    .filter(([, entry]) => Number.isFinite(entry?.lat) && Number.isFinite(entry?.lon))
+    .sort(([, a], [, b]) => {
+      const aUnknown = matchBrand(a.brand) ? 1 : 0;
+      const bUnknown = matchBrand(b.brand) ? 1 : 0;
+      if (aUnknown !== bUnknown) return aUnknown - bUnknown;
+      return (a.resolvedAt ?? 0) - (b.resolvedAt ?? 0);
+    })
+    .slice(0, maxBatch);
+
+  let checked = 0;
+  let updated = 0;
+  const now = Date.now();
+
+  for (const [stationId, entry] of candidates) {
+    checked += 1;
+    const south = entry.lat - BRAND_SNAPSHOT_REFRESH_PAD;
+    const north = entry.lat + BRAND_SNAPSHOT_REFRESH_PAD;
+    const west = entry.lon - BRAND_SNAPSHOT_REFRESH_PAD;
+    const east = entry.lon + BRAND_SNAPSHOT_REFRESH_PAD;
+    const query = `[out:json][timeout:15];nwr["amenity"="fuel"](${south},${west},${north},${east});out center tags;`;
+    const elements = await queryOverpass(query);
+    if (!elements || elements.length === 0) continue;
+
+    const stationRef = stationId.trim().replace(/^FR:/i, "");
+    let chosen: { element: OverpassElement; lat: number; lon: number; brand: string; distanceM: number } | null = null;
+
+    for (const element of elements) {
+      const lat = element.lat ?? element.center?.lat;
+      const lon = element.lon ?? element.center?.lon;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const tags = element.tags ?? {};
+      const brand = tags.brand ?? tags.operator ?? tags.name;
+      if (!brand) continue;
+      const distanceM = distanceMeters([entry.lon, entry.lat], [lon as number, lat as number]);
+      const rawRef = tags["ref:FR:prix-carburants"];
+      const normRef = rawRef ? rawRef.trim().replace(/^FR:/i, "") : "";
+      if (normRef && normRef === stationRef) {
+        chosen = { element, lat: lat as number, lon: lon as number, brand, distanceM };
+        break;
+      }
+      if (distanceM <= BRAND_SNAPSHOT_MAX_DISTANCE_M && (!chosen || distanceM < chosen.distanceM)) {
+        chosen = { element, lat: lat as number, lon: lon as number, brand, distanceM };
+      }
+    }
+
+    if (!chosen || !matchBrand(chosen.brand)) continue;
+    const nextEntry: BrandSnapshotEntry = {
+      ...entry,
+      brand: chosen.brand,
+      osmKey: `${chosen.element.type}/${chosen.element.id}`,
+      distanceM: Math.round(chosen.distanceM * 10) / 10,
+      resolvedAt: now,
+    };
+    if (nextEntry.brand !== entry.brand || !matchBrand(entry.brand)) {
+      snapshot.brands[stationId] = nextEntry;
+      updated += 1;
+    }
+  }
+
+  if (updated > 0) {
+    snapshot.updatedAt = now;
+    await env.BRANDS_BUCKET.put(BRAND_SNAPSHOT_KEY, JSON.stringify(snapshot), {
+      httpMetadata: {
+        contentType: "application/json; charset=utf-8",
+        cacheControl: "no-store",
+      },
+    });
+    const manifestExisting = await env.BRANDS_BUCKET.get(BRAND_SNAPSHOT_MANIFEST_KEY);
+    const manifest = manifestExisting
+      ? await manifestExisting.json<Record<string, unknown>>()
+      : { version: BRAND_SNAPSHOT_VERSION, resolverVersion: BRAND_SNAPSHOT_VERSION };
+    await env.BRANDS_BUCKET.put(
+      BRAND_SNAPSHOT_MANIFEST_KEY,
+      JSON.stringify({
+        ...manifest,
+        version: BRAND_SNAPSHOT_VERSION,
+        resolverVersion: BRAND_SNAPSHOT_VERSION,
+        updatedAt: now,
+        count: Object.keys(snapshot.brands).length,
+      }),
+      {
+        httpMetadata: {
+          contentType: "application/json; charset=utf-8",
+          cacheControl: "public, max-age=60",
+        },
+      },
+    );
+  }
+
+  return { checked, updated };
+}
 
 /**
  * French fixed speed cameras (Ministry of the Interior, Licence Ouverte 2.0).
@@ -1082,12 +1223,17 @@ export default {
     return env.ASSETS.fetch(request);
   },
 
-  /** Cron trigger: refresh brand logos and the fixed-radar snapshot. */
+  /** Cron trigger: refresh brand logos, radars, or the French brand snapshot. */
   async scheduled(
-    _event: unknown,
+    event: { cron?: string } | unknown,
     env: Env,
     ctx: ExecutionContextLike,
   ): Promise<void> {
+    const cron = (event as { cron?: string } | null)?.cron;
+    if (cron === BRAND_SNAPSHOT_CRON) {
+      ctx.waitUntil(refreshBrandSnapshotEntries(env));
+      return;
+    }
     ctx.waitUntil(refreshAllBrands(env));
     ctx.waitUntil(refreshFrenchRadarsIfStale(env));
   },
