@@ -19,7 +19,7 @@ export function RoutePanel() {
   const locale = i18n.language;
 
   return (
-    <div className="pointer-events-auto flex max-w-[22rem] flex-col gap-2 rounded-2xl bg-white/95 p-3 text-xs shadow-lg backdrop-blur dark:bg-slate-800/95 dark:text-slate-100">
+    <div className="pointer-events-auto flex max-w-[22rem] flex-col gap-2 rounded-2xl bg-white/95 p-3 text-xs shadow-lg dark:bg-slate-800/95 dark:text-slate-100">
       {picking && (
         <p>{position ? t("route.chooseDestination") : t("route.needLocation")}</p>
       )}

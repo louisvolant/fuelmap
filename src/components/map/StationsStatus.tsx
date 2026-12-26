@@ -20,7 +20,7 @@ export function StationsStatus({
   const { t } = useTranslation();
 
   const baseClasses =
-    "pointer-events-auto rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-slate-700 shadow backdrop-blur dark:bg-slate-800/90 dark:text-slate-100";
+    "pointer-events-auto rounded-full bg-white/95 px-3 py-1 text-xs font-medium text-slate-700 shadow dark:bg-slate-800/95 dark:text-slate-100";
 
   if (isError) {
     return (

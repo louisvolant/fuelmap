@@ -14,7 +14,7 @@ export function ListButton() {
       aria-label={t("list.title")}
       title={t("list.title")}
       onClick={() => toggleSheet("list")}
-      className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-700 shadow backdrop-blur hover:bg-white dark:bg-slate-800/90 dark:text-slate-100"
+      className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-100"
     >
       <span aria-hidden>☰</span>
       {t("list.title")}

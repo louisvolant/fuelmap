@@ -14,7 +14,7 @@ export function FiltersButton() {
       type="button"
       aria-pressed={isOpen}
       onClick={() => toggleSheet("filters")}
-      className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-700 shadow backdrop-blur hover:bg-white dark:bg-slate-800/90 dark:text-slate-100"
+      className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-100"
     >
       {t("filters.title")}
       {activeCount > 0 && (

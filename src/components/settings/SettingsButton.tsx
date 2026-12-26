@@ -14,7 +14,7 @@ export function SettingsButton() {
       aria-label={t("common.settings")}
       title={t("common.settings")}
       onClick={() => toggleSheet("settings")}
-      className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow backdrop-blur hover:bg-white dark:bg-slate-800/90 dark:text-slate-100"
+      className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-slate-700 shadow hover:bg-white dark:bg-slate-800/95 dark:text-slate-100"
     >
       <span aria-hidden>⚙</span>
     </button>

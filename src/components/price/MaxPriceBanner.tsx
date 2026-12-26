@@ -20,7 +20,7 @@ export function MaxPriceBanner() {
   const locale = i18n.language;
 
   return (
-    <div className="pointer-events-auto max-w-[22rem] rounded-2xl bg-white/95 p-3 text-xs shadow-lg backdrop-blur dark:bg-slate-800/95 dark:text-slate-100">
+    <div className="pointer-events-auto max-w-[22rem] rounded-2xl bg-white/95 p-3 text-xs shadow-lg dark:bg-slate-800/95 dark:text-slate-100">
       <p className="font-semibold">{t("maxPrice.title")}</p>
 
       {isError || (data && entries.length === 0) ? (

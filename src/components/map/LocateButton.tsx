@@ -33,10 +33,10 @@ export function LocateButton() {
       aria-label={t("map.locate")}
       title={isDenied ? t("map.locationDenied") : t("map.locate")}
       className={[
-        "pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full shadow backdrop-blur",
+        "pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full shadow",
         position
           ? "bg-sky-600 text-white"
-          : "bg-white/90 text-slate-700 hover:bg-white dark:bg-slate-800/90 dark:text-slate-100",
+          : "bg-white/95 text-slate-700 hover:bg-white dark:bg-slate-800/95 dark:text-slate-100",
       ].join(" ")}
     >
       <span aria-hidden>◎</span>

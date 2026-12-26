@@ -20,7 +20,7 @@ export function FuelFilterBar() {
     <div
       role="group"
       aria-label={t("filters.fuel")}
-      className="pointer-events-auto flex max-w-full gap-2 overflow-x-auto rounded-full bg-white/80 p-1 shadow backdrop-blur dark:bg-slate-800/80"
+      className="pointer-events-auto flex max-w-full gap-2 overflow-x-auto rounded-full bg-white/95 p-1 shadow dark:bg-slate-800/95"
     >
       {country.fuelCatalog.map((fuel) => {
         const isSelected = selectedFuelIds.includes(fuel.id);
