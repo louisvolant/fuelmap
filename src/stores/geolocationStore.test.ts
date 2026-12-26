@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setMeta } from "@/lib/db/indexedDb";
+import { readLastPosition, writeLastPosition } from "@/lib/geolocationStorage";
 import { useGeolocationStore } from "@/stores/geolocationStore";
 
 function stubGeolocation(
@@ -44,7 +45,7 @@ describe("geolocationStore", () => {
 
     await vi.waitFor(() => expect(useGeolocationStore.getState().status).toBe("granted"));
     expect(useGeolocationStore.getState().position).toEqual([2.3522, 48.8566]);
-    expect(localStorage.getItem("fuelmap.lastPosition")).toBe("2.3522,48.8566");
+    expect(readLastPosition()).toEqual([2.3522, 48.8566]);
   });
 
   it("flags a denied permission", async () => {
@@ -61,7 +62,7 @@ describe("geolocationStore", () => {
   });
 
   it("reuses the remembered fix instead of prompting again", async () => {
-    localStorage.setItem("fuelmap.lastPosition", "2.3522,48.8566");
+    writeLastPosition([2.3522, 48.8566]);
     stubPermission("prompt");
     const getCurrentPosition = stubGeolocation(() => {});
 
@@ -73,7 +74,7 @@ describe("geolocationStore", () => {
   });
 
   it("refreshes silently when the permission is explicitly granted", async () => {
-    localStorage.setItem("fuelmap.lastPosition", "2.0,48.0");
+    writeLastPosition([2.0, 48.0]);
     stubPermission("granted");
     const getCurrentPosition = stubGeolocation((success) =>
       success({
