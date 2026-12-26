@@ -127,14 +127,20 @@ export function RadarMarkers({ data }: RadarMarkersProps) {
       source?.setData(dataRef.current);
     };
 
+    let ensuring = false;
     const ensureLayers = async () => {
+      if (ensuring) return;
+      if (map.getSource(SOURCE_ID) && map.getLayer(RADAR_LAYER)) return;
+      ensuring = true;
       try {
+        let createdSource = false;
         if (!map.getSource(SOURCE_ID)) {
           map.addSource(SOURCE_ID, {
             type: "geojson",
             data: dataRef.current,
             attribution: ATTRIBUTION,
           });
+          createdSource = true;
         }
 
         // The image must exist before the symbol layer is added, otherwise
@@ -164,9 +170,14 @@ export function RadarMarkers({ data }: RadarMarkersProps) {
           });
         }
 
-        applyData();
+        // Only push data when the source was just (re)created. Calling setData
+        // on every `idle` event forces MapLibre to re-parse and re-tile all
+        // ~3 300 radars after every pan.
+        if (createdSource) applyData();
       } catch {
         // Style not ready yet: retry on the next `styledata` / `idle` event.
+      } finally {
+        ensuring = false;
       }
     };
 

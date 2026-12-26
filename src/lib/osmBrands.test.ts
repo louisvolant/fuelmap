@@ -156,5 +156,7 @@ describe("enrichStationsWithBrands", () => {
       enrichStationsWithBrandsDetailed(stations, nodes);
     expect(enriched[0].brand).toBe("Casino");
     expect(assignments).toHaveLength(0);
+    // Keep the original array reference so MapLibre skips re-clustering all stations.
+    expect(enriched).toBe(stations);
   });
 });

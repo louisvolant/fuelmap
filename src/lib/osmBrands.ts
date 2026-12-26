@@ -147,5 +147,7 @@ export function enrichStationsWithBrandsDetailed(
     });
   }
 
-  return { stations: result, assignments };
+  return assignments.length === 0
+    ? { stations, assignments }
+    : { stations: result, assignments };
 }
