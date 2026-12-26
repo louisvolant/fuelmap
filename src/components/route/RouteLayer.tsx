@@ -51,8 +51,10 @@ export function RouteLayer() {
 
     const ensureLayers = () => {
       try {
+        let createdSource = false;
         if (!map.getSource(SOURCE_ID)) {
           map.addSource(SOURCE_ID, { type: "geojson", data: dataRef.current });
+          createdSource = true;
         }
         if (!map.getLayer(LINE_LAYER)) {
           map.addLayer({
@@ -67,9 +69,11 @@ export function RouteLayer() {
             },
           });
         }
-        (map.getSource(SOURCE_ID) as GeoJSONSource | undefined)?.setData(
-          dataRef.current,
-        );
+        if (createdSource) {
+          (map.getSource(SOURCE_ID) as GeoJSONSource | undefined)?.setData(
+            dataRef.current,
+          );
+        }
       } catch {
         // Style not ready yet: retry on the next `styledata` / `idle` event.
       }
