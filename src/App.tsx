@@ -182,12 +182,14 @@ export default function App() {
 
   const listStations = useMemo(
     () =>
-      sortStations(visibleStations, {
-        sortBy,
-        fuelId: activeFuelId,
-        center: userPosition ?? undefined,
-      }),
-    [visibleStations, sortBy, activeFuelId, userPosition],
+      openSheet === "list"
+        ? sortStations(visibleStations, {
+            sortBy,
+            fuelId: activeFuelId,
+            center: userPosition ?? undefined,
+          })
+        : [],
+    [openSheet, visibleStations, sortBy, activeFuelId, userPosition],
   );
 
   const selectedStation = useMemo(
