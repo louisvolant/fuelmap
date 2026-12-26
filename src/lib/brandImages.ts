@@ -22,7 +22,17 @@ const LOGO_SIZE = 64;
  * Share of the canvas the artwork may occupy. It is `contain`ed in this box, so
  * the circular mask around it never shaves a wordmark's ends.
  */
-const LOGO_FIT = 0.88;
+const LOGO_FIT = 0.94;
+/** Maximum working dimension when locating artwork bounds before cropping. */
+const ANALYSIS_MAX_SIZE = 256;
+
+/** Tight bounding box of visible artwork pixels, in pixel coordinates. */
+export interface ArtworkBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 const imageDataCache = new Map<BrandId, ImageData>();
 /** In-flight loads, shared so idle preload and marker registration never double-fetch. */
@@ -118,8 +128,10 @@ function cornerBackground(
  *
  * Mutates in place: the buffer is at most 64×64, so this is a few microseconds.
  */
-export function keyLogoBackground(pixels: PixelBuffer): void {
-  const background = cornerBackground(pixels);
+export function keyLogoBackground(
+  pixels: PixelBuffer,
+  background: [number, number, number] | null = cornerBackground(pixels),
+): void {
   if (!background) return;
 
   const { data, width, height } = pixels;
@@ -141,6 +153,38 @@ export function keyLogoBackground(pixels: PixelBuffer): void {
       }
     }
   }
+}
+
+/**
+ * Find the tight bounding box of artwork pixels (`alpha >= ARTWORK_ALPHA`), or
+ * `null` when the buffer has no visible artwork.
+ */
+export function artworkBounds(pixels: PixelBuffer): ArtworkBounds | null {
+  const { data, width, height } = pixels;
+  if (width <= 0 || height <= 0) return null;
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (data[(y * width + x) * 4 + 3] < ARTWORK_ALPHA) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+
+  if (maxX < minX || maxY < minY) return null;
+  return {
+    x: minX,
+    y: minY,
+    width: maxX - minX + 1,
+    height: maxY - minY + 1,
+  };
 }
 
 /**
@@ -208,9 +252,59 @@ function logoContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 }
 
 /**
+ * Inspect the full source image to locate its flat light background (if any)
+ * and the tight bounding box of its visible artwork. Cropping from these bounds
+ * removes baked-in white margins so wordmarks and emblems fill the bubble.
+ */
+function measureArtworkCrop(
+  image: HTMLImageElement,
+  naturalWidth: number,
+  naturalHeight: number,
+): {
+  crop: ArtworkBounds;
+  background: [number, number, number] | null;
+} {
+  const scale = Math.min(
+    1,
+    ANALYSIS_MAX_SIZE / Math.max(naturalWidth, naturalHeight),
+  );
+  const width = Math.max(1, Math.round(naturalWidth * scale));
+  const height = Math.max(1, Math.round(naturalHeight * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = logoContext(canvas);
+  context.drawImage(image, 0, 0, width, height);
+
+  const pixels = context.getImageData(0, 0, width, height);
+  const background = cornerBackground(pixels);
+  keyLogoBackground(pixels, background);
+  const bounds = artworkBounds(pixels);
+
+  if (!bounds) {
+    return {
+      crop: { x: 0, y: 0, width: naturalWidth, height: naturalHeight },
+      background,
+    };
+  }
+
+  return {
+    crop: {
+      x: (bounds.x / width) * naturalWidth,
+      y: (bounds.y / height) * naturalHeight,
+      width: (bounds.width / width) * naturalWidth,
+      height: (bounds.height / height) * naturalHeight,
+    },
+    background,
+  };
+}
+
+/**
  * Draw an image `contain`ed in a square, then normalise it for the round bubble.
  *
- * The artwork is first drawn in the `LOGO_FIT` box, and — when it still reaches
+ * Baked-in flat/transparent margins are trimmed first via `measureArtworkCrop`,
+ * then the artwork is drawn in the `LOGO_FIT` box and — when it still reaches
  * past the circle (a square composition like Esso's or bp's) — redrawn smaller
  * so the mask never shaves it. A wordmark, whose extremes are at mid-height,
  * keeps the full box.
@@ -222,17 +316,26 @@ function toSquareImageData(image: HTMLImageElement, size = LOGO_SIZE): ImageData
 
   const context = logoContext(canvas);
 
-  const width = image.naturalWidth || size;
-  const height = image.naturalHeight || size;
+  const naturalWidth = image.naturalWidth || size;
+  const naturalHeight = image.naturalHeight || size;
+  const { crop, background } = measureArtworkCrop(
+    image,
+    naturalWidth,
+    naturalHeight,
+  );
   const box = size * LOGO_FIT;
-  const scale = Math.min(box / width, box / height);
-  let drawWidth = width * scale;
-  let drawHeight = height * scale;
+  const scale = Math.min(box / crop.width, box / crop.height);
+  let drawWidth = crop.width * scale;
+  let drawHeight = crop.height * scale;
 
   const draw = () => {
     context.clearRect(0, 0, size, size);
     context.drawImage(
       image,
+      crop.x,
+      crop.y,
+      crop.width,
+      crop.height,
       (size - drawWidth) / 2,
       (size - drawHeight) / 2,
       drawWidth,
@@ -244,7 +347,7 @@ function toSquareImageData(image: HTMLImageElement, size = LOGO_SIZE): ImageData
   let pixels = context.getImageData(0, 0, size, size);
 
   // Measure the artwork without its flat background, which fills the corners.
-  keyLogoBackground(pixels);
+  keyLogoBackground(pixels, background);
   const reach = artworkReach(pixels);
 
   if (reach > ARTWORK_REACH) {
@@ -253,7 +356,7 @@ function toSquareImageData(image: HTMLImageElement, size = LOGO_SIZE): ImageData
     drawHeight *= shrink;
     draw();
     pixels = context.getImageData(0, 0, size, size);
-    keyLogoBackground(pixels);
+    keyLogoBackground(pixels, background);
   }
 
   maskLogoToCircle(pixels);
@@ -377,46 +480,12 @@ export async function normalizeLogoForBadge(
   const loading = (async () => {
     try {
       const image = await loadCorsImage(src);
+      const pixels = toSquareImageData(image, size);
       const canvas = document.createElement("canvas");
       canvas.width = size;
       canvas.height = size;
       const context = logoContext(canvas);
-
-      const width = image.naturalWidth || size;
-      const height = image.naturalHeight || size;
-      const box = size * LOGO_FIT;
-      const scale = Math.min(box / width, box / height);
-      const drawWidth = width * scale;
-      const drawHeight = height * scale;
-      context.drawImage(
-        image,
-        (size - drawWidth) / 2,
-        (size - drawHeight) / 2,
-        drawWidth,
-        drawHeight,
-      );
-      const pixels = context.getImageData(0, 0, size, size);
-      keyLogoBackground(pixels);
-      if (artworkReach(pixels) > ARTWORK_REACH) {
-        // Square artwork: redraw smaller instead of shaving it (same rule as
-        // the markers, single pass is enough for a badge).
-        const shrink = ARTWORK_REACH / artworkReach(pixels);
-        context.clearRect(0, 0, size, size);
-        context.drawImage(
-          image,
-          (size - drawWidth * shrink) / 2,
-          (size - drawHeight * shrink) / 2,
-          drawWidth * shrink,
-          drawHeight * shrink,
-        );
-        const redrawn = context.getImageData(0, 0, size, size);
-        keyLogoBackground(redrawn);
-        maskLogoToCircle(redrawn);
-        context.putImageData(redrawn, 0, 0);
-      } else {
-        maskLogoToCircle(pixels);
-        context.putImageData(pixels, 0, 0);
-      }
+      context.putImageData(pixels, 0, 0);
       const dataUrl = canvas.toDataURL("image/png");
       badgeDataUrlCache.set(cacheKey, dataUrl);
       return dataUrl;

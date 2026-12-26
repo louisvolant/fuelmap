@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  artworkBounds,
   artworkReach,
   getCachedBadgeLogo,
   keyLogoBackground,
@@ -79,6 +80,36 @@ describe("keyLogoBackground", () => {
     keyLogoBackground(pixels);
 
     expect(alphaAt(pixels, 8, 8)).toBe(255);
+  });
+});
+
+describe("artworkBounds", () => {
+  it("finds the tight bounding box around non-transparent artwork", () => {
+    const pixels = buffer(20, [0, 0, 0, 0]);
+    for (let y = 8; y <= 11; y += 1) {
+      for (let x = 4; x <= 15; x += 1) {
+        setPixel(pixels, x, y, [220, 38, 38, 255]);
+      }
+    }
+    expect(artworkBounds(pixels)).toEqual({ x: 4, y: 8, width: 12, height: 4 });
+  });
+
+  it("returns null when the buffer has no visible artwork", () => {
+    expect(artworkBounds(buffer(16, [0, 0, 0, 0]))).toBeNull();
+    expect(
+      artworkBounds({ data: new Uint8ClampedArray(0), width: 0, height: 0 }),
+    ).toBeNull();
+  });
+
+  it("trims baked-in white margins after keying the background", () => {
+    const pixels = buffer(20, [255, 255, 255, 255]);
+    for (let y = 7; y <= 12; y += 1) {
+      for (let x = 5; x <= 14; x += 1) {
+        setPixel(pixels, x, y, [200, 0, 0, 255]);
+      }
+    }
+    keyLogoBackground(pixels);
+    expect(artworkBounds(pixels)).toEqual({ x: 5, y: 7, width: 10, height: 6 });
   });
 });
 
@@ -234,6 +265,79 @@ describe("normalizeLogoForBadge", () => {
       const third = await normalizeLogoForBadge(testSrc);
       expect(third).toBe(first);
       expect(loadCount).toBe(1);
+    } finally {
+      canvasStub.mockRestore();
+      vi.stubGlobal("Image", RealImage);
+    }
+  });
+
+  it("crops baked-in white margins when rendering a padded logo into a badge", async () => {
+    const RealImage = globalThis.Image;
+    const drawCalls: number[][] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        naturalWidth = 100;
+        naturalHeight = 100;
+        crossOrigin: string | null = null;
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(_value: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+
+    const createElement = document.createElement.bind(document);
+    const canvasStub = vi
+      .spyOn(document, "createElement")
+      .mockImplementation(((tag: string, ...rest: unknown[]) => {
+        if (tag !== "canvas") {
+          return (createElement as (...args: unknown[]) => unknown)(
+            tag,
+            ...rest,
+          ) as Element;
+        }
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            drawImage: (...args: unknown[]) => {
+              if (args.length === 9) {
+                drawCalls.push(args.slice(1) as number[]);
+              }
+            },
+            clearRect: () => {},
+            putImageData: () => {},
+            getImageData: (_sx: number, _sy: number, width = 100, height = 100) => {
+              const pixels = buffer(width, [255, 255, 255, 255]);
+              // Small wide wordmark centered inside wide white padding.
+              for (let y = Math.floor(height * 0.4); y < Math.ceil(height * 0.6); y += 1) {
+                for (let x = Math.floor(width * 0.2); x < Math.ceil(width * 0.8); x += 1) {
+                  setPixel(pixels, x, y, [217, 37, 37, 255]);
+                }
+              }
+              return pixels;
+            },
+          }),
+          toDataURL: () => "data:image/png;base64,cropped-badge",
+        } as unknown as Element;
+      }) as unknown as typeof document.createElement);
+
+    const testSrc = "https://example.test/brands/cropped-logo";
+    try {
+      const result = await normalizeLogoForBadge(testSrc, 96);
+      expect(result).toBe("data:image/png;base64,cropped-badge");
+      expect(drawCalls.length).toBeGreaterThanOrEqual(1);
+      const [sx, sy, sw, sh, , , dw, dh] = drawCalls[0];
+      // Source rectangle trimmed away the outer white margins.
+      expect(sx).toBeCloseTo(20, 0);
+      expect(sy).toBeCloseTo(40, 0);
+      expect(sw).toBeCloseTo(60, 0);
+      expect(sh).toBeCloseTo(20, 0);
+      // Destination width expands to fill ~94% of the 96px badge.
+      expect(dw).toBeCloseTo(96 * 0.94, 0);
+      expect(dh).toBeCloseTo((96 * 0.94) / 3, 0);
     } finally {
       canvasStub.mockRestore();
       vi.stubGlobal("Image", RealImage);
