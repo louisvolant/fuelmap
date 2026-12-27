@@ -36,8 +36,19 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,webp,woff2}"],
+        // Border polygons are only needed when panning near another country at zoom >= 11.
+        globIgnores: ["**/countryBorders-*.js"],
         navigateFallback: "/index.html",
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/countryBorders-.*\.js$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "country-borders",
+              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             // Styles change over time: always revalidate so a cached style never
             // references sprites or fonts that no longer exist.
