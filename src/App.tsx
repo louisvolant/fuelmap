@@ -14,6 +14,7 @@ import { ZoomLevelBadge } from "@/components/map/ZoomLevelBadge";
 import { MapContext } from "@/components/map/MapContext";
 import { StationMarkers } from "@/components/map/StationMarkers";
 import { StationsStatus } from "@/components/map/StationsStatus";
+import { SwitchCountryPrompt } from "@/components/map/SwitchCountryPrompt";
 import { UserLocationLayer } from "@/components/map/UserLocationLayer";
 import { MaxPriceBanner } from "@/components/price/MaxPriceBanner";
 import { RouteButton } from "@/components/route/RouteButton";
@@ -262,6 +263,15 @@ export default function App() {
           </div>
           <RoutePanel />
           <MaxPriceBanner />
+          <SwitchCountryPrompt
+            bounds={bounds}
+            zoom={view?.zoom}
+            activeCountry={countryCode}
+            onSwitch={(code) => {
+              initialCountryRef.current = true;
+              setCountry(code);
+            }}
+          />
         </div>
 
         {/* Own map controls, stacked above MapLibre's zoom control and attribution. */}

@@ -102,7 +102,8 @@
     "styleBright": "Bright",
     "stylePositron": "Positron",
     "styleDark": "Sombre",
-    "zoomLevel": "Niveau de zoom"
+    "zoomLevel": "Niveau de zoom",
+    "loadCountryStations": "Charger les stations : {{country}}"
   },
   "fuels": {
     "gazole": "Gazole",
