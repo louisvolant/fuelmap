@@ -12,6 +12,10 @@ const CLAVIERE_BOUNDS: [number, number, number, number] = [
 const MONTGENEVRE_BOUNDS: [number, number, number, number] = [
   6.71, 44.92, 6.73, 44.94,
 ];
+// Bounding box centered on Barcelona, Spain (2.17, 41.39) — bulk source
+const BARCELONA_BOUNDS: [number, number, number, number] = [
+  2.16, 41.38, 2.18, 41.4,
+];
 
 function renderWithQuery(ui: React.ReactElement) {
   const client = new QueryClient({
@@ -21,6 +25,7 @@ function renderWithQuery(ui: React.ReactElement) {
     .spyOn(client, "prefetchQuery")
     .mockResolvedValue(undefined);
   return {
+    client,
     prefetchSpy,
     ...render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>),
   };
@@ -52,7 +57,7 @@ describe("SwitchCountryPrompt", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("prefetches and offers to switch when entering another country at zoom >= 11", async () => {
+  it("prefetches quantized area sources and offers to switch at zoom >= 11", async () => {
     const onSwitch = vi.fn();
     const { prefetchSpy } = renderWithQuery(
       <SwitchCountryPrompt
@@ -64,14 +69,31 @@ describe("SwitchCountryPrompt", () => {
     );
     const button = await screen.findByRole("button", { name: /Italie/i });
     expect(prefetchSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ queryKey: ["stations", "IT"] }),
+      expect.objectContaining({
+        queryKey: ["stations-area", "IT", expect.any(String)],
+      }),
     );
     fireEvent.click(button);
     expect(onSwitch).toHaveBeenCalledWith("IT");
   });
 
-  it("can be dismissed for the current detected country", async () => {
-    renderWithQuery(
+  it("does not silently prefetch bulk sources like Spain", async () => {
+    const { prefetchSpy } = renderWithQuery(
+      <SwitchCountryPrompt
+        bounds={BARCELONA_BOUNDS}
+        zoom={12}
+        activeCountry="FR"
+        onSwitch={vi.fn()}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: /Espagne/i }),
+    ).toBeVisible();
+    expect(prefetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("resets dismissal after returning to the active country", async () => {
+    const { client, rerender } = renderWithQuery(
       <SwitchCountryPrompt
         bounds={CLAVIERE_BOUNDS}
         zoom={12}
@@ -83,5 +105,35 @@ describe("SwitchCountryPrompt", () => {
     expect(
       screen.queryByRole("button", { name: /Italie/i }),
     ).not.toBeInTheDocument();
+
+    // Return to France.
+    rerender(
+      <QueryClientProvider client={client}>
+        <SwitchCountryPrompt
+          bounds={MONTGENEVRE_BOUNDS}
+          zoom={12}
+          activeCountry="FR"
+          onSwitch={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    expect(
+      screen.queryByRole("button", { name: /Italie/i }),
+    ).not.toBeInTheDocument();
+
+    // Cross back into Italy: prompt must reappear.
+    rerender(
+      <QueryClientProvider client={client}>
+        <SwitchCountryPrompt
+          bounds={CLAVIERE_BOUNDS}
+          zoom={12}
+          activeCountry="FR"
+          onSwitch={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("button", { name: /Italie/i }),
+    ).toBeVisible();
   });
 });

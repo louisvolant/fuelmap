@@ -20,6 +20,7 @@ import {
   applyBrandResolutions,
   collectNewResolutions,
   isResolutionFresh,
+  quantizeBounds,
   stableBboxKey,
   type BrandResolution,
 } from "@/lib/brandResolutions";
@@ -93,15 +94,19 @@ export function useAreaStations(
     (state) => state.byCountry[country] ?? EMPTY_STATIONS,
   );
 
-  const boundsKey = bounds ? stableBboxKey(bounds) : null;
+  const quantized = useMemo(
+    () => (bounds ? quantizeBounds(bounds) : null),
+    [bounds],
+  );
+  const boundsKey = quantized ? stableBboxKey(quantized) : null;
 
   const query = useQuery<NormalizedStation[]>({
     queryKey: ["stations-area", country, boundsKey],
-    enabled: source?.kind === "area" && bounds !== null,
+    enabled: source?.kind === "area" && quantized !== null,
     staleTime: source?.refreshIntervalMs ?? DEFAULT_STALE_TIME,
     queryFn: async () => {
-      if (source?.kind !== "area" || !bounds) return [];
-      return source.fetchArea(bounds);
+      if (source?.kind !== "area" || !quantized) return [];
+      return source.fetchArea(quantized);
     },
   });
 

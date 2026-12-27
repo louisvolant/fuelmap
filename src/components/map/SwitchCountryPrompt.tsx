@@ -3,8 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { getCountry } from "@/countries";
 import type { BoundingBox, CountryCode } from "@/countries/types";
-import { stationsQueryKey } from "@/hooks/useCountryStations";
-import { stableBboxKey } from "@/lib/brandResolutions";
+import { quantizeBounds, stableBboxKey } from "@/lib/brandResolutions";
 import {
   detectCountryAt,
   loadCountryBorders,
@@ -14,6 +13,10 @@ import {
 /** Minimum zoom level before detecting and prefetching a neighbouring country. */
 export const COUNTRY_SWITCH_MIN_ZOOM = 11;
 
+interface NetworkInformationLike {
+  saveData?: boolean;
+}
+
 interface SwitchCountryPromptProps {
   bounds: BoundingBox | null;
   zoom?: number;
@@ -21,40 +24,40 @@ interface SwitchCountryPromptProps {
   onSwitch: (country: CountryCode) => void;
 }
 
+function isSaveDataEnabled(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const connection = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+  return connection?.saveData === true;
+}
+
 /**
- * Quietly prefetch a neighbouring country's stations using the exact same
- * TanStack Query keys as `useCountryStations`, so switching is instant.
+ * Quietly prefetch lightweight area-based neighbouring sources (`DE`, `BE`,
+ * `LU`, `CH`, `IT`) using the exact same quantized TanStack Query keys as
+ * `useAreaStations`. Bulk countries (`ES`, `FR`) are never fetched until clicked.
  */
 function prefetchCountry(
   queryClient: QueryClient,
   country: CountryCode,
   bounds: BoundingBox,
 ): void {
+  if (isSaveDataEnabled()) return;
   const source = getCountry(country).dataSource;
-  if (!source) return;
+  if (!source || source.kind !== "area") return;
 
-  if (source.kind === "area") {
-    const boundsKey = stableBboxKey(bounds);
-    void queryClient.prefetchQuery({
-      queryKey: ["stations-area", country, boundsKey],
-      staleTime: source.refreshIntervalMs,
-      queryFn: () => source.fetchArea(bounds),
-    });
-    return;
-  }
-
+  const quantized = quantizeBounds(bounds);
+  const boundsKey = stableBboxKey(quantized);
   void queryClient.prefetchQuery({
-    queryKey: stationsQueryKey(country),
+    queryKey: ["stations-area", country, boundsKey],
     staleTime: source.refreshIntervalMs,
-    queryFn: () => source.fetchStations(),
+    queryFn: () => source.fetchArea(quantized),
   });
 }
 
 /**
  * Compact floating button shown when the user pans into another enabled country
  * at zoom >= 11. Lazy-loads the official Eurostat GISCO borders, silently
- * prefetches the neighbour's stations, and switches only when clicked (without
- * moving the camera).
+ * prefetches area-based neighbour stations, and switches only when clicked
+ * (without moving the camera).
  */
 export function SwitchCountryPrompt({
   bounds,
@@ -66,6 +69,7 @@ export function SwitchCountryPrompt({
   const queryClient = useQueryClient();
   const [borders, setBorders] = useState<CountryBorderEntry[] | null>(null);
   const [dismissed, setDismissed] = useState<CountryCode | null>(null);
+  const [lastDetected, setLastDetected] = useState<CountryCode | null>(null);
 
   const shouldDetect =
     bounds !== null && zoom !== undefined && zoom >= COUNTRY_SWITCH_MIN_ZOOM;
@@ -83,13 +87,29 @@ export function SwitchCountryPrompt({
 
   const detected =
     shouldDetect && borders && bounds
-      ? detectCountryAt((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, borders)
+      ? detectCountryAt(
+          (bounds[0] + bounds[2]) / 2,
+          (bounds[1] + bounds[3]) / 2,
+          borders,
+        )
       : null;
 
+  // Reset dismissal once the user returns to the active country so crossing
+  // back into the neighbour later shows the prompt again.
+  if (detected !== lastDetected) {
+    setLastDetected(detected);
+    if (dismissed !== null && detected === activeCountry) {
+      setDismissed(null);
+    }
+  }
+
+  const shouldPrefetch =
+    detected !== null && detected !== activeCountry && detected !== dismissed;
+
   useEffect(() => {
-    if (!detected || detected === activeCountry || !bounds) return;
+    if (!shouldPrefetch || !detected || !bounds) return;
     prefetchCountry(queryClient, detected, bounds);
-  }, [queryClient, detected, activeCountry, bounds]);
+  }, [queryClient, shouldPrefetch, detected, bounds]);
 
   if (!detected || detected === activeCountry || detected === dismissed) {
     return null;
