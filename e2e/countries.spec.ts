@@ -97,3 +97,41 @@ test("resets the fuel filter when switching country", async ({ page }) => {
   );
   await expect(page.getByRole("button", { name: "E85" })).toHaveCount(0);
 });
+
+test("suggests switching to Italy when panning into Italy at zoom 12 without moving the camera", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const map = (
+      window as unknown as {
+        __fuelmapMap: {
+          jumpTo: (options: { center: [number, number]; zoom: number }) => void;
+        };
+      }
+    ).__fuelmapMap;
+    map.jumpTo({ center: [7.6869, 45.0703], zoom: 12 });
+  });
+
+  const promptButton = page.getByRole("button", {
+    name: "Charger les stations : Italie",
+  });
+  await expect(promptButton).toBeVisible();
+  await promptButton.click();
+
+  await expect(
+    page.getByRole("button", { name: "Essence", exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => stationCount(page)).toBe(2);
+
+  // Camera must stay on Turin instead of flying to Italy's national center.
+  const distanceToTurin = await page.evaluate(() => {
+    const map = (
+      window as unknown as {
+        __fuelmapMap: { getCenter: () => { lng: number; lat: number } };
+      }
+    ).__fuelmapMap;
+    const center = map.getCenter();
+    return Math.hypot(center.lng - 7.6869, center.lat - 45.0703);
+  });
+  expect(distanceToTurin).toBeLessThan(0.2);
+});

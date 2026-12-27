@@ -263,10 +263,27 @@ Brandfetch product whose terms allow caching) into R2 and served by the Worker.
 - **Dataset:** *Prezzi praticati e anagrafica degli impianti* (MIMIT /
   Osservaprezzi Carburanti), daily at 08:00, two `|`-separated CSV files.
 - **No CORS upstream**, so the Cloudflare Worker fetches both files, joins them by
-  station id and caches the result at the edge (`/api/it/stations`). Self-service
-  prices are preferred; brand-specific premium variants are folded into generic
-  premium fuels.
+  station id and caches the result at the edge for an hour (`/api/it/stations`).
+  The endpoint accepts an optional `?bbox=west,south,east,north` filter served
+  from an isolate-level memory cache so the client loads only stations inside the
+  quantized viewport (`area` mode) without repeatedly parsing the full ~5 MB
+  national payload. Self-service prices are preferred; brand-specific premium
+  variants are folded into generic premium fuels.
 - **License:** IODL 2.0.
+
+### Border country detection
+
+- When panning into another enabled country at zoom `>= 11`, a compact floating
+  button (*"Load stations: <country>"*) appears at the top of the map. Clicking
+  it switches the active country **without moving the camera**, so filters and
+  fuel catalogs never change unexpectedly.
+- Detection uses simplified **Eurostat GISCO 1:3M** (`CNTR_RG_03M_2024_4326`)
+  polygons (`epsilon = 0.002°`, ~200 m precision, public domain) stored in
+  `src/lib/countryBorders.json`, lazy-loaded in its own chunk and runtime-cached
+  (`CacheFirst`, excluded from Workbox precaching).
+- Lightweight `area`-based neighbours (`DE`, `BE`, `LU`, `CH`, `IT`) are
+  silently prefetched on border entry (unless Data Saver is active) so switching
+  feels instant; `bulk` countries (`ES`, `FR`) are only fetched when clicked.
 
 ### Belgium, Luxembourg and Switzerland
 
@@ -324,6 +341,7 @@ Open the printed URL (default http://localhost:5173).
 | `npm run e2e:ui` | Run Playwright in interactive UI mode |
 | `npm run icons` | Regenerate the PWA icons |
 | `npm run brands` | Regenerate the embedded brand marks |
+| `npm run borders:build` | Regenerate simplified Eurostat GISCO country borders |
 
 > Playwright needs its browser once: `npx playwright install chromium`.
 
