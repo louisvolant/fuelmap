@@ -15,7 +15,12 @@
  * Secrets are set once with `npx wrangler secret put TANKERKOENIG_API_KEY` and
  * are never wiped on deploy thanks to `keep_vars = true` in `wrangler.toml`.
  */
-import { parseItalianStations } from "../src/lib/italyFuel";
+import {
+  filterItalianStationsByBbox,
+  parseBboxParam,
+  parseItalianStations,
+  type ItalianStationsPayload,
+} from "../src/lib/italyFuel";
 import { matchBrand } from "../src/lib/brands";
 import { distanceMeters } from "../src/lib/geo";
 import {
@@ -1079,38 +1084,50 @@ async function handleGermanStations(url: URL, env: Env): Promise<Response> {
 
 /**
  * Italy: MIMIT open data, fetched and joined server-side (no CORS upstream),
- * then cached at the edge for an hour.
+ * then cached at the edge for an hour. Supports an optional `?bbox=w,s,e,n`
+ * query parameter to return only stations inside a viewport.
  */
 async function handleItalianStations(
+  url: URL,
   ctx: ExecutionContextLike,
 ): Promise<Response> {
-  const cacheKey = new Request(ITALY_CACHE_KEY, { method: "GET" });
-  const cached = await caches.default.match(cacheKey);
-  if (cached) return cached;
-
-  const [anagraficaResponse, prezziResponse] = await Promise.all([
-    fetch(ITALY_ANAGRAFICA_URL),
-    fetch(ITALY_PREZZI_URL),
-  ]);
-  if (!anagraficaResponse.ok || !prezziResponse.ok) {
-    return json({ message: "MIMIT data is unavailable" }, 502);
+  const rawBbox = url.searchParams.get("bbox");
+  const bbox = rawBbox === null ? null : parseBboxParam(rawBbox);
+  if (rawBbox !== null && bbox === null) {
+    return json({ message: "invalid bbox parameter" }, 400);
   }
 
-  const [anagrafica, prezzi] = await Promise.all([
-    anagraficaResponse.text(),
-    prezziResponse.text(),
-  ]);
+  const cacheKey = new Request(ITALY_CACHE_KEY, { method: "GET" });
+  let fullResponse = await caches.default.match(cacheKey);
+  if (!fullResponse) {
+    const [anagraficaResponse, prezziResponse] = await Promise.all([
+      fetch(ITALY_ANAGRAFICA_URL),
+      fetch(ITALY_PREZZI_URL),
+    ]);
+    if (!anagraficaResponse.ok || !prezziResponse.ok) {
+      return json({ message: "MIMIT data is unavailable" }, 502);
+    }
 
-  const response = json(parseItalianStations(anagrafica, prezzi));
-  const headers = new Headers(response.headers);
+    const [anagrafica, prezzi] = await Promise.all([
+      anagraficaResponse.text(),
+      prezziResponse.text(),
+    ]);
+
+    const payload = parseItalianStations(anagrafica, prezzi);
+    const created = json(payload);
+    const headers = new Headers(created.headers);
+    headers.set("cache-control", `public, max-age=${ONE_HOUR}`);
+    fullResponse = new Response(created.body, { status: 200, headers });
+    ctx.waitUntil(caches.default.put(cacheKey, fullResponse.clone()));
+  }
+
+  if (!bbox) return fullResponse;
+
+  const payload = (await fullResponse.json()) as ItalianStationsPayload;
+  const filtered = json(filterItalianStationsByBbox(payload, bbox));
+  const headers = new Headers(filtered.headers);
   headers.set("cache-control", `public, max-age=${ONE_HOUR}`);
-  ctx.waitUntil(
-    caches.default.put(
-      cacheKey,
-      new Response(response.clone().body, { status: 200, headers }),
-    ),
-  );
-  return response;
+  return new Response(filtered.body, { status: 200, headers });
 }
 
 /**
@@ -1186,7 +1203,7 @@ export default {
     }
 
     if (url.pathname === "/api/it/stations") {
-      return handleItalianStations(ctx);
+      return handleItalianStations(url, ctx);
     }
 
     if (url.pathname === "/api/max-prices") {

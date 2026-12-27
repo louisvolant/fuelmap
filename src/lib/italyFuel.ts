@@ -120,3 +120,38 @@ export function parseItalianStations(
     stations,
   };
 }
+
+/**
+ * Parse a `west,south,east,north` bounding box query parameter.
+ * Returns `null` when missing or malformed.
+ */
+export function parseBboxParam(
+  raw: string | null,
+): [number, number, number, number] | null {
+  if (!raw) return null;
+  const parts = raw.split(",").map(Number);
+  if (parts.length !== 4 || parts.some((value) => !Number.isFinite(value))) {
+    return null;
+  }
+  const [west, south, east, north] = parts;
+  if (west > east || south > north) return null;
+  return [west, south, east, north];
+}
+
+/** Filter an Italian stations payload to stations inside `[west, south, east, north]`. */
+export function filterItalianStationsByBbox(
+  payload: ItalianStationsPayload,
+  bbox: [number, number, number, number],
+): ItalianStationsPayload {
+  const [west, south, east, north] = bbox;
+  return {
+    updatedAt: payload.updatedAt,
+    stations: payload.stations.filter(
+      (station) =>
+        station.lon >= west &&
+        station.lon <= east &&
+        station.lat >= south &&
+        station.lat <= north,
+    ),
+  };
+}

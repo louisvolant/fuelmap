@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { matchItalianFuel, parseItalianStations } from "@/lib/italyFuel";
+import {
+  filterItalianStationsByBbox,
+  matchItalianFuel,
+  parseBboxParam,
+  parseItalianStations,
+} from "@/lib/italyFuel";
 
 describe("matchItalianFuel", () => {
   it("maps the base fuels", () => {
@@ -76,5 +81,24 @@ describe("parseItalianStations", () => {
   it("flags motorway stations", () => {
     const payload = parseItalianStations(ANAGRAFICA, PREZZI);
     expect(payload.stations.find((s) => s.id === "9999")?.highway).toBe(true);
+  });
+});
+
+describe("parseBboxParam & filterItalianStationsByBbox", () => {
+  it("parses valid west,south,east,north bounding boxes and rejects bad input", () => {
+    expect(parseBboxParam("6.6,44.8,7.0,45.2")).toEqual([6.6, 44.8, 7.0, 45.2]);
+    expect(parseBboxParam(null)).toBeNull();
+    expect(parseBboxParam("6.6,44.8,7.0")).toBeNull();
+    expect(parseBboxParam("bad,44.8,7.0,45.2")).toBeNull();
+    expect(parseBboxParam("7.0,44.8,6.6,45.2")).toBeNull();
+    expect(parseBboxParam("6.6,45.2,7.0,44.8")).toBeNull();
+  });
+
+  it("filters stations to the requested bounding box", () => {
+    const payload = parseItalianStations(ANAGRAFICA, PREZZI);
+    const filtered = filterItalianStationsByBbox(payload, [9.0, 45.0, 9.5, 46.0]);
+
+    expect(filtered.updatedAt).toBe(payload.updatedAt);
+    expect(filtered.stations.map((station) => station.id)).toEqual(["3464"]);
   });
 });
