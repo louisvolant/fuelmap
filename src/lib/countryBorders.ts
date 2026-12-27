@@ -1,272 +1,33 @@
-import type { CountryCode } from "@/countries/types";
+import type { BoundingBox, CountryCode } from "@/countries/types";
 
 type LonLat = [number, number];
 type Ring = readonly LonLat[];
+type Polygon = readonly Ring[];
+
+export interface CountryBorderEntry {
+  code: CountryCode;
+  bbox: BoundingBox;
+  polygons: readonly Polygon[];
+}
+
+let cachedBorders: CountryBorderEntry[] | null = null;
+let loadingPromise: Promise<CountryBorderEntry[]> | null = null;
 
 /**
- * Simplified country polygons (lon, lat) for the 7 enabled European countries.
- * Used purely client-side for zero-network border detection when the user pans
- * into a neighbouring country at high zoom. Smaller countries are checked first
- * so border enclaves resolve cleanly.
+ * Lazy-load the official Eurostat GISCO 1:3M simplified borders (~41 KB gzipped)
+ * so they add zero bytes to the initial bundle and are only fetched when the
+ * user zooms in to `COUNTRY_SWITCH_MIN_ZOOM`.
  */
-const COUNTRY_POLYGONS: ReadonlyArray<{
-  code: CountryCode;
-  rings: readonly Ring[];
-}> = [
-  {
-    code: "LU",
-    rings: [
-      [
-        [5.74, 49.9],
-        [6.02, 50.18],
-        [6.24, 50.13],
-        [6.53, 49.8],
-        [6.37, 49.47],
-        [5.89, 49.45],
-        [5.79, 49.55],
-      ],
-    ],
-  },
-  {
-    code: "BE",
-    rings: [
-      [
-        [2.55, 51.09],
-        [3.38, 51.37],
-        [4.4, 51.4],
-        [5.05, 51.48],
-        [5.85, 51.1],
-        [6.1, 50.76],
-        [6.4, 50.32],
-        [6.02, 50.18],
-        [5.74, 49.9],
-        [5.89, 49.45],
-        [5.48, 49.52],
-        [4.8, 50.0],
-        [4.18, 50.25],
-        [3.65, 50.35],
-        [3.2, 50.76],
-        [2.72, 50.77],
-      ],
-    ],
-  },
-  {
-    code: "CH",
-    rings: [
-      [
-        [5.96, 46.13],
-        [6.15, 46.28],
-        [6.2, 46.46],
-        [6.85, 46.93],
-        [7.05, 47.42],
-        [7.59, 47.6],
-        [8.55, 47.7],
-        [9.6, 47.55],
-        [10.49, 46.85],
-        [10.45, 46.45],
-        [9.6, 46.2],
-        [9.02, 45.82],
-        [8.3, 46.15],
-        [7.9, 46.0],
-        [7.1, 45.86],
-        [6.83, 45.95],
-        [6.55, 46.15],
-        [6.2, 46.1],
-      ],
-    ],
-  },
-  {
-    code: "IT",
-    rings: [
-      // Mainland
-      [
-        [6.74, 45.05],
-        [6.74, 44.935],
-        [6.85, 44.8],
-        [7.02, 44.45],
-        [7.48, 44.08],
-        [7.53, 43.78],
-        [8.0, 43.8],
-        [8.9, 44.4],
-        [9.9, 44.05],
-        [10.3, 43.55],
-        [11.2, 42.4],
-        [12.2, 41.7],
-        [13.6, 41.2],
-        [14.2, 40.8],
-        [15.65, 38.05],
-        [16.5, 38.0],
-        [17.2, 39.0],
-        [16.5, 40.4],
-        [18.5, 40.1],
-        [17.9, 40.8],
-        [16.2, 41.9],
-        [14.7, 42.3],
-        [13.5, 43.6],
-        [12.6, 44.1],
-        [12.3, 45.4],
-        [13.8, 45.65],
-        [13.6, 46.5],
-        [12.2, 46.75],
-        [10.5, 46.85],
-        [9.6, 46.2],
-        [9.02, 45.82],
-        [8.3, 46.15],
-        [7.9, 46.0],
-        [7.1, 45.86],
-        [6.88, 45.83],
-        [7.0, 45.35],
-      ],
-      // Sicily
-      [
-        [12.4, 37.8],
-        [13.4, 38.2],
-        [15.6, 38.25],
-        [15.1, 36.65],
-        [13.6, 37.1],
-      ],
-      // Sardinia
-      [
-        [8.15, 41.25],
-        [9.7, 41.25],
-        [9.8, 39.15],
-        [8.35, 38.9],
-      ],
-    ],
-  },
-  {
-    code: "ES",
-    rings: [
-      // Mainland
-      [
-        [-1.78, 43.37],
-        [-1.78, 43.34],
-        [-1.76, 43.31],
-        [-1.3, 43.0],
-        [0.0, 42.75],
-        [1.7, 42.45],
-        [3.17, 42.43],
-        [3.3, 41.9],
-        [2.2, 41.25],
-        [0.8, 40.7],
-        [-0.3, 39.4],
-        [-0.6, 38.0],
-        [-2.0, 36.7],
-        [-5.6, 36.0],
-        [-7.4, 37.2],
-        [-7.0, 39.5],
-        [-6.9, 41.9],
-        [-8.8, 41.9],
-        [-9.3, 43.0],
-        [-7.0, 43.6],
-        [-3.8, 43.5],
-      ],
-      // Balearic Islands
-      [
-        [1.1, 39.0],
-        [4.4, 40.1],
-        [4.4, 39.6],
-        [1.3, 38.6],
-      ],
-    ],
-  },
-  {
-    code: "DE",
-    rings: [
-      [
-        [7.6, 47.6],
-        [7.59, 47.8],
-        [7.79, 48.57],
-        [8.23, 48.97],
-        [7.55, 49.15],
-        [6.37, 49.47],
-        [6.53, 49.8],
-        [6.24, 50.13],
-        [6.4, 50.32],
-        [6.1, 50.76],
-        [5.85, 51.1],
-        [6.2, 51.8],
-        [7.1, 52.3],
-        [7.2, 53.5],
-        [8.5, 54.9],
-        [10.0, 54.8],
-        [11.2, 54.5],
-        [14.2, 53.9],
-        [14.7, 52.5],
-        [15.05, 51.2],
-        [14.2, 50.8],
-        [12.1, 50.3],
-        [13.8, 48.8],
-        [12.9, 47.5],
-        [10.49, 47.3],
-        [9.6, 47.55],
-        [8.55, 47.7],
-      ],
-    ],
-  },
-  {
-    code: "FR",
-    rings: [
-      // Metropolitan France
-      [
-        [-1.78, 43.37],
-        [-1.5, 44.5],
-        [-1.2, 46.2],
-        [-4.8, 48.4],
-        [-2.0, 48.7],
-        [-1.9, 49.7],
-        [0.2, 49.5],
-        [1.6, 50.7],
-        [2.55, 51.09],
-        [2.72, 50.77],
-        [3.2, 50.76],
-        [3.65, 50.35],
-        [4.18, 50.25],
-        [4.8, 50.0],
-        [5.48, 49.52],
-        [5.89, 49.45],
-        [6.37, 49.47],
-        [7.55, 49.15],
-        [8.23, 48.97],
-        [7.79, 48.57],
-        [7.59, 47.8],
-        [7.59, 47.6],
-        [7.05, 47.42],
-        [6.85, 46.93],
-        [6.2, 46.46],
-        [6.15, 46.28],
-        [5.96, 46.13],
-        [6.2, 46.1],
-        [6.55, 46.15],
-        [6.83, 45.95],
-        [6.88, 45.83],
-        [7.0, 45.35],
-        [6.74, 45.05],
-        [6.74, 44.935],
-        [6.85, 44.8],
-        [7.02, 44.45],
-        [7.48, 44.08],
-        [7.53, 43.78],
-        [6.6, 43.2],
-        [5.3, 43.25],
-        [3.8, 43.5],
-        [3.17, 42.43],
-        [1.7, 42.45],
-        [0.0, 42.75],
-        [-1.3, 43.0],
-        [-1.76, 43.31],
-        [-1.78, 43.34],
-      ],
-      // Corsica
-      [
-        [8.55, 42.55],
-        [9.45, 43.0],
-        [9.6, 41.4],
-        [8.7, 41.5],
-      ],
-    ],
-  },
-];
+export async function loadCountryBorders(): Promise<CountryBorderEntry[]> {
+  if (cachedBorders) return cachedBorders;
+  if (!loadingPromise) {
+    loadingPromise = import("./countryBorders.json").then((mod) => {
+      cachedBorders = mod.default as unknown as CountryBorderEntry[];
+      return cachedBorders;
+    });
+  }
+  return loadingPromise;
+}
 
 function pointInRing(lon: number, lat: number, ring: Ring): boolean {
   let inside = false;
@@ -281,14 +42,30 @@ function pointInRing(lon: number, lat: number, ring: Ring): boolean {
   return inside;
 }
 
+function pointInPolygon(lon: number, lat: number, polygon: Polygon): boolean {
+  if (polygon.length === 0 || !pointInRing(lon, lat, polygon[0])) return false;
+  // Exclude interior holes (enclaves).
+  for (let i = 1; i < polygon.length; i += 1) {
+    if (pointInRing(lon, lat, polygon[i])) return false;
+  }
+  return true;
+}
+
 /**
  * Return the enabled country containing `[lon, lat]`, or `null` if outside
- * the 7 supported countries (e.g. open sea or an unsupported country).
+ * the 7 supported countries (or if the border dataset is not yet loaded).
  */
-export function detectCountryAt(lon: number, lat: number): CountryCode | null {
-  for (const country of COUNTRY_POLYGONS) {
-    for (const ring of country.rings) {
-      if (pointInRing(lon, lat, ring)) return country.code;
+export function detectCountryAt(
+  lon: number,
+  lat: number,
+  borders: readonly CountryBorderEntry[] | null = cachedBorders,
+): CountryCode | null {
+  if (!borders) return null;
+  for (const country of borders) {
+    const [west, south, east, north] = country.bbox;
+    if (lon < west || lon > east || lat < south || lat > north) continue;
+    for (const polygon of country.polygons) {
+      if (pointInPolygon(lon, lat, polygon)) return country.code;
     }
   }
   return null;
