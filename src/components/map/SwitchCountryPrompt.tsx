@@ -9,6 +9,7 @@ import {
   loadCountryBorders,
   type CountryBorderEntry,
 } from "@/lib/countryBorders";
+import { useMapViewStore } from "@/stores/mapViewStore";
 
 /** Minimum zoom level before detecting and prefetching a neighbouring country. */
 export const COUNTRY_SWITCH_MIN_ZOOM = 11;
@@ -18,7 +19,7 @@ interface NetworkInformationLike {
 }
 
 interface SwitchCountryPromptProps {
-  bounds: BoundingBox | null;
+  bounds?: BoundingBox | null;
   zoom?: number;
   activeCountry: CountryCode;
   onSwitch: (country: CountryCode) => void;
@@ -60,13 +61,17 @@ function prefetchCountry(
  * (without moving the camera).
  */
 export function SwitchCountryPrompt({
-  bounds,
-  zoom,
+  bounds: boundsProp,
+  zoom: zoomProp,
   activeCountry,
   onSwitch,
 }: SwitchCountryPromptProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const storeBounds = useMapViewStore((state) => state.bounds);
+  const storeZoom = useMapViewStore((state) => state.zoom);
+  const bounds = boundsProp !== undefined ? boundsProp : storeBounds;
+  const zoom = zoomProp !== undefined ? zoomProp : (storeZoom ?? undefined);
   const [borders, setBorders] = useState<CountryBorderEntry[] | null>(null);
   const [dismissed, setDismissed] = useState<CountryCode | null>(null);
   const [lastDetected, setLastDetected] = useState<CountryCode | null>(null);

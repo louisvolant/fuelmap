@@ -24,7 +24,6 @@ import { SettingsButton } from "@/components/settings/SettingsButton";
 import { SettingsSheet } from "@/components/settings/SettingsSheet";
 import { StationDetails } from "@/components/station/StationDetails";
 import { getCountry } from "@/countries";
-import type { BoundingBox } from "@/countries/types";
 import {
   useActiveFuelId,
   useFilteredStations,
@@ -44,6 +43,7 @@ import { useFilterStore } from "@/stores/filterStore";
 import { useGeolocationStore } from "@/stores/geolocationStore";
 import { useLayoutStore } from "@/stores/layoutStore";
 import { useMapStyleStore } from "@/stores/mapStyleStore";
+import { useMapViewStore } from "@/stores/mapViewStore";
 import { useRouteStore } from "@/stores/routeStore";
 import { useUiStore } from "@/stores/uiStore";
 
@@ -58,15 +58,7 @@ export default function App() {
   const setCountry = useCountryStore((state) => state.setCountry);
   const country = getCountry(countryCode);
 
-  const [view, setView] = useState<{ bounds: BoundingBox; zoom: number } | null>(
-    null,
-  );
-  const bounds = view?.bounds ?? null;
-  const { stations, isLoading, isError, refetch } = useCountryStations(
-    countryCode,
-    bounds,
-    view?.zoom,
-  );
+  const { stations, isLoading, isError, refetch } = useCountryStations(countryCode);
 
   const userPosition = useGeolocationStore((state) => state.position);
   const maxDistanceMeters = useFilterStore((state) => state.maxDistanceMeters);
@@ -146,10 +138,10 @@ export default function App() {
     const update = () => {
       const box = map.getBounds();
       if (!box) return;
-      setView({
-        bounds: [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()],
-        zoom: map.getZoom(),
-      });
+      useMapViewStore.getState().setView(
+        [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()],
+        map.getZoom(),
+      );
     };
 
     update();
@@ -264,8 +256,6 @@ export default function App() {
           <RoutePanel />
           <MaxPriceBanner />
           <SwitchCountryPrompt
-            bounds={bounds}
-            zoom={view?.zoom}
             activeCountry={countryCode}
             onSwitch={(code) => {
               initialCountryRef.current = true;

@@ -27,6 +27,7 @@ import {
 import { fetchBrandSnapshot } from "@/lib/brandSnapshot";
 import { enrichStationsWithBrandsDetailed } from "@/lib/osmBrands";
 import { useAreaStationsStore } from "@/stores/areaStationsStore";
+import { useMapViewStore } from "@/stores/mapViewStore";
 import { useOsmStations } from "./useOsmStations";
 
 const DEFAULT_STALE_TIME = 10 * 60 * 1000;
@@ -132,11 +133,27 @@ export interface CountryStations {
 /** Pick the right loading strategy for the active country, with automatic brand enrichment. */
 export function useCountryStations(
   country: CountryCode,
-  bounds: BoundingBox | null,
-  zoom?: number,
+  boundsOverride?: BoundingBox | null,
+  zoomOverride?: number,
 ): CountryStations {
   const definition = getCountry(country);
   const source = definition.dataSource;
+  const needsEnrichment = Boolean(definition.needsBrandEnrichment);
+  const needsAreaBounds = source?.kind === "area";
+
+  // Selectively subscribe to the viewport store so `App` does not re-render on
+  // pans that cannot trigger a fetch (e.g. Spain, or France below zoom 12).
+  const storeBounds = useMapViewStore((state) => {
+    if (boundsOverride !== undefined) return null;
+    if (needsAreaBounds) return state.bounds;
+    if (needsEnrichment && (state.zoom ?? 0) >= BRAND_FETCH_MIN_ZOOM) {
+      return state.bounds;
+    }
+    return null;
+  });
+  const bounds = boundsOverride !== undefined ? boundsOverride : storeBounds;
+  const zoom = zoomOverride !== undefined ? zoomOverride : undefined;
+
   const bulk = useBulkStations(country);
   const area = useAreaStations(country, bounds);
   const [resolutions, setResolutions] = useState<Map<string, BrandResolution>>(
@@ -205,9 +222,9 @@ export function useCountryStations(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const needsEnrichment = Boolean(definition.needsBrandEnrichment);
   const osmBounds =
-    needsEnrichment && zoom !== undefined && zoom >= BRAND_FETCH_MIN_ZOOM
+    needsEnrichment &&
+    (zoom === undefined || zoom >= BRAND_FETCH_MIN_ZOOM)
       ? bounds
       : null;
   const osm = useOsmStations(country, osmBounds);
