@@ -68,6 +68,9 @@ export function StationMarkers({
   const map = useMap();
   const onSelectRef = useRef(onSelect);
   const dataRef = useRef<FeatureCollection>(EMPTY_COLLECTION);
+  const pendingDataRef = useRef(false);
+  const prevFirstCountryRef = useRef<string | null>(null);
+  const prevFeatureCountRef = useRef(0);
   // Brands currently displayed; needed to re-register their SVG marks after a
   // basemap style swap (images live inside the style and are dropped by it).
   const brandIdsRef = useRef<Set<BrandId>>(new Set());
@@ -121,10 +124,17 @@ export function StationMarkers({
 
     const applyData = () => {
       const source = map.getSource(SOURCE_ID) as GeoJSONSource | undefined;
-      source?.setData(dataRef.current);
+      if (!source) return;
+      source.setData(dataRef.current);
+      pendingDataRef.current = false;
+    };
+
+    const flushPendingData = () => {
+      if (pendingDataRef.current) applyData();
     };
 
     const ensureLayers = () => {
+      if (map.getSource(SOURCE_ID) && map.getLayer(BRAND_LAYER)) return;
       try {
         let createdSource = false;
         if (!map.getSource(SOURCE_ID)) {
@@ -221,14 +231,16 @@ export function StationMarkers({
               "icon-image": PRICE_PILL_IMAGE_ID,
               "icon-text-fit": "both",
               "icon-text-fit-padding": [2, 6, 2, 6],
-              "icon-allow-overlap": true,
+              // Avoid overlapping pills in dense cities; cheapest stations win.
+              "icon-allow-overlap": false,
+              "symbol-sort-key": ["get", "priceSortKey"],
               "text-field": ["get", "priceLabel"],
               // OpenFreeMap hosts Noto Sans; the Mapbox default font stack 404s.
               "text-font": ["Noto Sans Regular"],
               "text-size": 11,
               "text-anchor": "left",
               "text-offset": [1.5, 0],
-              "text-allow-overlap": true,
+              "text-allow-overlap": false,
             },
             paint: { "text-color": ["get", "priceColor"] },
           });
@@ -276,6 +288,8 @@ export function StationMarkers({
               // Fill the bubble: keep only a hairline of white around the mark.
               "icon-size": 0.86,
               "icon-allow-overlap": true,
+              // Do not block the station's own price capsule tucked behind the bubble.
+              "icon-ignore-placement": true,
               "icon-anchor": "center",
             },
             paint: {
@@ -307,6 +321,7 @@ export function StationMarkers({
     map.on("load", ensureLayers);
     map.on("styledata", ensureLayers);
     map.on("idle", ensureLayers);
+    map.on("moveend", flushPendingData);
 
     const handleClusterClick = (event: MapLayerMouseEvent) => {
       const feature = map.queryRenderedFeatures(event.point, {
@@ -356,6 +371,7 @@ export function StationMarkers({
       map.off("load", ensureLayers);
       map.off("styledata", ensureLayers);
       map.off("idle", ensureLayers);
+      map.off("moveend", flushPendingData);
       map.off("click", CLUSTER_LAYER, handleClusterClick);
       for (const layer of interactiveLayers) {
         map.off("click", layer, handlePointClick);
@@ -366,10 +382,29 @@ export function StationMarkers({
   }, [map]);
 
   // Push fresh data into the source whenever stations or the active fuel change.
+  // Defer incremental same-country updates (e.g. OSM brand enrichment) while the
+  // user is actively dragging or zooming so they never freeze an in-flight
+  // gesture, while keeping initial loads and country switches immediate.
   useEffect(() => {
     if (!map) return;
+    const firstId = data.features[0]?.id;
+    const firstCountry =
+      typeof firstId === "string" ? firstId.slice(0, 2) : null;
+    const isSameCountryUpdate =
+      prevFeatureCountRef.current > 0 &&
+      data.features.length > 0 &&
+      prevFirstCountryRef.current === firstCountry;
+    prevFeatureCountRef.current = data.features.length;
+    prevFirstCountryRef.current = firstCountry;
+
+    if (isSameCountryUpdate && map.isMoving?.()) {
+      pendingDataRef.current = true;
+      return;
+    }
     const source = map.getSource(SOURCE_ID) as GeoJSONSource | undefined;
-    source?.setData(data);
+    if (!source) return;
+    source.setData(data);
+    pendingDataRef.current = false;
   }, [map, data]);
 
   return null;

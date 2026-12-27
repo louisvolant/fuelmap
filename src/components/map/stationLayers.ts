@@ -46,6 +46,8 @@ export interface StationFeatureProperties {
   priceInDisc: boolean;
   /** Relative price color: green for cheapest, red for highest, neutral slate otherwise. */
   priceColor: string;
+  /** Numeric sort key so cheaper stations win label placement when pills collide. */
+  priceSortKey: number;
 }
 
 export interface StationLayersOptions {
@@ -118,6 +120,7 @@ export function stationsToFeatureCollection(
         dimmed,
         priceInDisc,
         priceColor,
+        priceSortKey: hasPrice ? (price as number) : 999,
       },
     });
   }

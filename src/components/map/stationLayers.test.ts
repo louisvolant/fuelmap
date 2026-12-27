@@ -134,5 +134,17 @@ describe("stationsToFeatureCollection", () => {
     );
     expect(collection.features[0].properties?.priceColor).toBe("#15803d");
     expect(collection.features[1].properties?.priceColor).toBe("#b91c1c");
+    expect(collection.features[0].properties?.priceSortKey).toBe(1.6);
+    expect(collection.features[1].properties?.priceSortKey).toBe(2.0);
+  });
+
+  it("sets a high priceSortKey when a station has no price", () => {
+    const brandedNoPrice: NormalizedStation = {
+      ...station,
+      fuels: [],
+      brand: "Total",
+    };
+    const collection = stationsToFeatureCollection([brandedNoPrice], null);
+    expect(collection.features[0].properties?.priceSortKey).toBe(999);
   });
 });
