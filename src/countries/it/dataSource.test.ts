@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ITALY_DATA_SOURCE,
   normalizeItStation,
   type RawItStation,
 } from "@/countries/it/dataSource";
@@ -35,5 +36,29 @@ describe("normalizeItStation", () => {
   it("returns null without coordinates or without prices", () => {
     expect(normalizeItStation({ ...raw, lat: Number.NaN }, updatedAt)).toBeNull();
     expect(normalizeItStation({ ...raw, prices: {} }, updatedAt)).toBeNull();
+  });
+});
+
+describe("ITALY_DATA_SOURCE.fetchArea", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("requests quantized viewport bounds via ?bbox=", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ updatedAt, stations: [raw] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const stations = await ITALY_DATA_SOURCE.fetchArea([9.11, 45.41, 9.24, 45.52]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const requestedUrl = String((fetchMock.mock.calls as unknown[][])[0][0]);
+    expect(requestedUrl).toMatch(/\/api\/it\/stations\?bbox=9\.1,45\.4,9\.25,45\.55$/);
+    expect(stations).toHaveLength(1);
+    expect(stations[0].id).toBe("IT:3464");
   });
 });

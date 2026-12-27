@@ -1,8 +1,10 @@
 import type {
-  BulkFuelDataSource,
+  AreaFuelDataSource,
+  BoundingBox,
   NormalizedFuelPrice,
   NormalizedStation,
 } from "../types";
+import { quantizeBounds } from "@/lib/brandResolutions";
 import type { ItalianStation, ItalianStationsPayload } from "@/lib/italyFuel";
 
 /**
@@ -52,14 +54,17 @@ export function normalizeItStation(
   };
 }
 
-export const ITALY_DATA_SOURCE: BulkFuelDataSource = {
+export const ITALY_DATA_SOURCE: AreaFuelDataSource = {
   id: "it-mimit",
   country: "IT",
-  kind: "bulk",
+  kind: "area",
   refreshIntervalMs: 6 * 60 * 60 * 1000,
   attribution: "Prezzi carburanti — MIMIT / Osservaprezzi (IODL 2.0)",
-  async fetchStations({ signal } = {}) {
-    const response = await fetch(ENDPOINT, { signal });
+  async fetchArea(bounds: BoundingBox, { signal } = {}) {
+    const quantized = quantizeBounds(bounds);
+    const separator = ENDPOINT.includes("?") ? "&" : "?";
+    const url = `${ENDPOINT}${separator}bbox=${quantized.join(",")}`;
+    const response = await fetch(url, { signal });
     if (!response.ok) {
       throw new Error(`Italian fuel API failed with status ${response.status}`);
     }

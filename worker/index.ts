@@ -414,6 +414,11 @@ const ITALY_ANAGRAFICA_URL =
 const ITALY_PREZZI_URL =
   "https://www.mimit.gov.it/images/exportCSV/prezzo_alle_8.csv";
 const ITALY_CACHE_KEY = "https://fuelmap.internal/api/it/stations";
+/** Isolate-level parsed payload cache so `?bbox=` avoids repeated JSON.parse on 5 MB. */
+let italyMemoryCache: {
+  payload: ItalianStationsPayload;
+  expiresAt: number;
+} | null = null;
 const ONE_HOUR = 60 * 60;
 
 /** Belgium: Statbel official (maximum) petroleum product rates as CSV. */const BELGIUM_MAX_PRICES_URL =
@@ -1097,8 +1102,19 @@ async function handleItalianStations(
     return json({ message: "invalid bbox parameter" }, 400);
   }
 
+  const now = Date.now();
+  if (bbox && italyMemoryCache && italyMemoryCache.expiresAt > now) {
+    const filtered = json(
+      filterItalianStationsByBbox(italyMemoryCache.payload, bbox),
+    );
+    const headers = new Headers(filtered.headers);
+    headers.set("cache-control", `public, max-age=${ONE_HOUR}`);
+    return new Response(filtered.body, { status: 200, headers });
+  }
+
   const cacheKey = new Request(ITALY_CACHE_KEY, { method: "GET" });
   let fullResponse = await caches.default.match(cacheKey);
+  let parsedPayload: ItalianStationsPayload | null = null;
   if (!fullResponse) {
     const [anagraficaResponse, prezziResponse] = await Promise.all([
       fetch(ITALY_ANAGRAFICA_URL),
@@ -1113,8 +1129,12 @@ async function handleItalianStations(
       prezziResponse.text(),
     ]);
 
-    const payload = parseItalianStations(anagrafica, prezzi);
-    const created = json(payload);
+    parsedPayload = parseItalianStations(anagrafica, prezzi);
+    italyMemoryCache = {
+      payload: parsedPayload,
+      expiresAt: now + ONE_HOUR * 1000,
+    };
+    const created = json(parsedPayload);
     const headers = new Headers(created.headers);
     headers.set("cache-control", `public, max-age=${ONE_HOUR}`);
     fullResponse = new Response(created.body, { status: 200, headers });
@@ -1123,7 +1143,9 @@ async function handleItalianStations(
 
   if (!bbox) return fullResponse;
 
-  const payload = (await fullResponse.json()) as ItalianStationsPayload;
+  const payload =
+    parsedPayload ?? ((await fullResponse.json()) as ItalianStationsPayload);
+  italyMemoryCache = { payload, expiresAt: now + ONE_HOUR * 1000 };
   const filtered = json(filterItalianStationsByBbox(payload, bbox));
   const headers = new Headers(filtered.headers);
   headers.set("cache-control", `public, max-age=${ONE_HOUR}`);
