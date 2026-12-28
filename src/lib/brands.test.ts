@@ -44,6 +44,24 @@ describe("matchBrand", () => {
     expect(matchBrand("HEM")).toBe("hem");
   });
 
+  it("matches Italian and Spanish provider brands without false word hits", () => {
+    expect(matchBrand("Tamoil")).toBe("tamoil");
+    expect(matchBrand("Tamoil Italia")).toBe("tamoil");
+    expect(matchBrand("Q8")).toBe("q8");
+    expect(matchBrand("Q8easy")).toBe("q8");
+    expect(matchBrand("IP")).toBe("ip");
+    expect(matchBrand("IP Matic")).toBe("ip");
+    expect(matchBrand("Api-Ip")).toBe("ip");
+    expect(matchBrand("Italiana Petroli")).toBe("ip");
+    expect(matchBrand("Tripoli")).toBeUndefined();
+    expect(matchBrand("Equipe")).toBeUndefined();
+    expect(matchBrand("Socogas")).toBe("socogas");
+    expect(matchBrand("Repsol")).toBe("repsol");
+    expect(matchBrand("Cepsa")).toBe("cepsa");
+    expect(matchBrand("Moeve")).toBe("cepsa");
+    expect(matchBrand("Galp")).toBe("galp");
+  });
+
   it("matches legacy TotalEnergies networks", () => {
     expect(matchBrand("Elf")).toBe("totalenergies");
     expect(matchBrand("Station Elf")).toBe("totalenergies");

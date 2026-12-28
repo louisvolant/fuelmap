@@ -35,6 +35,13 @@ export const BRANDFETCH_DOMAINS: Record<BrandId, string> = {
   star: "star-tankstellen.de", // verify
   orlen: "orlen.pl", // verify
   hem: "hem-tankstelle.de", // verify
+  tamoil: "tamoil.it",
+  q8: "q8.it",
+  ip: "gruppoapi.com",
+  socogas: "socogas.it",
+  repsol: "repsol.com",
+  cepsa: "cepsa.com",
+  galp: "galp.com",
 };
 
 export interface BrandfetchLogoFormat {

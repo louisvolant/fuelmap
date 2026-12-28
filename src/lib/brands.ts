@@ -13,21 +13,28 @@ export type BrandId =
   | "avia"
   | "bp"
   | "carrefour"
+  | "cepsa"
   | "cora"
   | "dyneff"
   | "elan"
   | "eni"
   | "esso"
   | "fulli"
+  | "galp"
   | "hem"
   | "intermarche"
+  | "ip"
   | "jet"
   | "leclerc"
   | "match"
   | "netto"
   | "orlen"
+  | "q8"
+  | "repsol"
   | "shell"
+  | "socogas"
   | "star"
+  | "tamoil"
   | "totalenergies"
   | "u";
 
@@ -94,6 +101,13 @@ export const BRANDS: BrandDefinition[] = [
   { id: "star", label: "STAR", aliases: ["STAR", "Star Tankstelle", "Star Station"] },
   { id: "orlen", label: "Orlen", aliases: ["Orlen", "ORLEN Station", "Orlen Tankstelle"] },
   { id: "hem", label: "HEM", aliases: ["HEM", "HEM Tankstelle", "HEM Station"] },
+  { id: "tamoil", label: "Tamoil", aliases: ["Tamoil", "Tamoil Italia"] },
+  { id: "q8", label: "Q8", aliases: ["Q8", "Q8easy", "Q8 Easy", "Kuwait Petroleum"] },
+  { id: "ip", label: "IP", aliases: ["IP", "IP Matic", "Api-Ip", "Italiana Petroli"] },
+  { id: "socogas", label: "Socogas", aliases: ["Socogas"] },
+  { id: "repsol", label: "Repsol", aliases: ["Repsol", "Campsa", "Petronor"] },
+  { id: "cepsa", label: "Cepsa", aliases: ["Cepsa", "Moeve"] },
+  { id: "galp", label: "Galp", aliases: ["Galp", "Galp Energia"] },
 ];
 
 /** Normalize a brand string for matching: accents, case and punctuation. */
