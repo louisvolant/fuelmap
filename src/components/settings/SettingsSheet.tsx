@@ -6,6 +6,7 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 import { MapStyleSwitcher } from "./MapStyleSwitcher";
 import { RadarToggle } from "./RadarToggle";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import { UrlSyncToggle } from "./UrlSyncToggle";
 
 interface SettingsSheetProps {
   open: boolean;
@@ -36,6 +37,7 @@ export function SettingsSheet({ open, onClose }: SettingsSheetProps) {
           <LanguageSwitcher />
         </section>
         <RadarToggle />
+        <UrlSyncToggle />
         <HistoryLink />
       </div>
     </Sheet>

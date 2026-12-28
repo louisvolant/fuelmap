@@ -35,6 +35,7 @@ import { usePanelPresentation } from "@/hooks/usePanelPresentation";
 import { useTheme } from "@/hooks/useTheme";
 import { collectServices } from "@/lib/filters";
 import { resolveMapStyle } from "@/lib/mapStyles";
+import { writeMapHash } from "@/lib/mapUrlHash";
 import { stationsAlongRoute } from "@/lib/routeStations";
 import { sortStations } from "@/lib/sortStations";
 import { useCountryStore } from "@/stores/countryStore";
@@ -46,6 +47,7 @@ import { useMapStyleStore } from "@/stores/mapStyleStore";
 import { useMapViewStore } from "@/stores/mapViewStore";
 import { useRouteStore } from "@/stores/routeStore";
 import { useUiStore } from "@/stores/uiStore";
+import { useUrlSyncStore } from "@/stores/urlSyncStore";
 
 /** Width reserved for the station details side panel, in pixels. */
 const PANEL_WIDTH = 400;
@@ -148,7 +150,13 @@ export default function App() {
     let timeout: number | undefined;
     const onMove = () => {
       window.clearTimeout(timeout);
-      timeout = window.setTimeout(update, 400);
+      timeout = window.setTimeout(() => {
+        update();
+        if (useUrlSyncStore.getState().syncUrlPosition) {
+          const center = map.getCenter();
+          writeMapHash([center.lng, center.lat], map.getZoom());
+        }
+      }, 400);
     };
 
     map.on("moveend", onMove);

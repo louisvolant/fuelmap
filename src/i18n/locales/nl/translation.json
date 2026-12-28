@@ -19,7 +19,10 @@
     "themeLight": "Licht",
     "themeDark": "Donker",
     "themeSystem": "Systeem",
-    "country": "Land"
+    "country": "Land",
+    "urlPositionTitle": "Positie in de URL",
+    "urlPositionLabel": "Kaartpositie synchroniseren in URL",
+    "urlPositionDescription": "Werkt het adres bij met GPS-coördinaten en zoomniveau om bij herladen op dezelfde plek te starten."
   },
   "favorites": {
     "title": "Favorieten",

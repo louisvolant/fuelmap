@@ -19,7 +19,10 @@
     "themeLight": "Hell",
     "themeDark": "Dunkel",
     "themeSystem": "System",
-    "country": "Land"
+    "country": "Land",
+    "urlPositionTitle": "Position in der URL",
+    "urlPositionLabel": "Kartenposition in der URL synchronisieren",
+    "urlPositionDescription": "Aktualisiert die Adresse mit GPS-Koordinaten und Zoomstufe, um beim Neuladen an derselben Stelle zu starten."
   },
   "favorites": {
     "title": "Favoriten",

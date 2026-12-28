@@ -19,7 +19,10 @@
     "themeLight": "Світла",
     "themeDark": "Темна",
     "themeSystem": "Системна",
-    "country": "Країна"
+    "country": "Країна",
+    "urlPositionTitle": "Позиція в URL",
+    "urlPositionLabel": "Синхронізувати позицію в URL",
+    "urlPositionDescription": "Оновлює адресу GPS-координатами та масштабом, щоб після перезавантаження відкрити те саме місце."
   },
   "favorites": {
     "title": "Обране",

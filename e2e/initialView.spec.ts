@@ -77,3 +77,58 @@ test.describe("geolocation unavailable", () => {
     await expect.poll(() => distanceTo(page, 2.2137, 46.2276)).toBeLessThan(0.5);
   });
 });
+
+test.describe("URL hash position sync", () => {
+  test("opens directly at the coordinates and zoom from the URL hash", async ({
+    page,
+  }) => {
+    await mockFuelApi(page);
+    await mockOsmStations(page);
+    await mockGeoApi(page);
+    await page.goto("/#map=12.2/45.0330/6.8330");
+    await waitForMap(page);
+
+    await expect.poll(() => distanceTo(page, 6.833, 45.033)).toBeLessThan(0.05);
+    const zoom = await page.evaluate(
+      () =>
+        (
+          window as unknown as { __fuelmapMap: { getZoom: () => number } }
+        ).__fuelmapMap.getZoom(),
+    );
+    expect(Math.abs(zoom - 12.2)).toBeLessThan(0.2);
+  });
+
+  test("updates the URL hash on pan and clears it when disabled in settings", async ({
+    page,
+  }) => {
+    await mockFuelApi(page);
+    await mockOsmStations(page);
+    await mockGeoApi(page);
+    await page.goto("/");
+    await waitForMap(page);
+
+    await page.evaluate(() => {
+      const map = (
+        window as unknown as {
+          __fuelmapMap: {
+            jumpTo: (options: { center: [number, number]; zoom: number }) => void;
+          };
+        }
+      ).__fuelmapMap;
+      map.jumpTo({ center: [4.8357, 45.764], zoom: 13 });
+    });
+
+    await expect
+      .poll(() => page.evaluate(() => window.location.hash))
+      .toMatch(/^#map=13\.0\/45\.764\d\/4\.835\d$/);
+
+    await page.getByRole("button", { name: "Réglages" }).click();
+    await page
+      .getByRole("switch", { name: /Synchroniser la position dans l'URL/ })
+      .uncheck();
+
+    await expect
+      .poll(() => page.evaluate(() => window.location.hash))
+      .toBe("");
+  });
+});

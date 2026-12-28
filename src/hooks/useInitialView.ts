@@ -10,6 +10,7 @@ import {
   readLastPosition,
   writeLastPosition,
 } from "@/lib/geolocationStorage";
+import { readMapHash } from "@/lib/mapUrlHash";
 import { useGeolocationStore } from "@/stores/geolocationStore";
 
 const INITIAL_RADIUS_M = 5_000;
@@ -131,6 +132,14 @@ export function useInitialView(
   useEffect(() => {
     if (!map || applied.current) return;
     applied.current = true;
+
+    const fromHash = readMapHash();
+    if (fromHash) {
+      markVisited();
+      map.jumpTo({ center: fromHash.center, zoom: fromHash.zoom });
+      return;
+    }
+
     let cancelled = false;
 
     void (async () => {

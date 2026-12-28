@@ -19,7 +19,10 @@
     "themeLight": "Claro",
     "themeDark": "Escuro",
     "themeSystem": "Sistema",
-    "country": "País"
+    "country": "País",
+    "urlPositionTitle": "Posição no URL",
+    "urlPositionLabel": "Sincronizar a posição no URL",
+    "urlPositionDescription": "Atualiza o endereço com as coordenadas GPS e o zoom para regressar ao mesmo local ao recarregar."
   },
   "favorites": {
     "title": "Favoritos",
