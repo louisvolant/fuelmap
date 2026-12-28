@@ -129,6 +129,7 @@
     "gasolio": "Diesel",
     "gasolioPremium": "Premium-Diesel",
     "hvo": "HVO",
+    "gpl": "LPG",
     "metano": "CNG"
   },
   "radars": {
