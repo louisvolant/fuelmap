@@ -107,11 +107,23 @@ describe("StationDetails", () => {
     expect(badge.getAttribute("src") ?? "").toContain("data:image/svg+xml");
   });
 
-  it("omits the badge when the brand is unknown", () => {
+  it("shows the raw brand name pill when the brand logo is unknown", () => {
     const unknown: NormalizedStation = { ...station, brand: "Station inconnue" };
     render(
       <StationDetails
         station={unknown}
+        country={getCountry("FR")}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("Station inconnue")).toBeInTheDocument();
+  });
+
+  it("omits the badge when no brand is provided", () => {
+    render(
+      <StationDetails
+        station={{ ...station, brand: undefined }}
         country={getCountry("FR")}
         onClose={() => {}}
       />,

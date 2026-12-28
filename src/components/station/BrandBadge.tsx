@@ -39,7 +39,23 @@ export function BrandBadge({ brand, size = 32, className }: BrandBadgeProps) {
     };
   }, [id, remoteSrc, cachedLogo, upgraded]);
 
-  if (!id) return null;
+  if (!id) {
+    const trimmed = brand?.trim();
+    if (!trimmed) return null;
+    return (
+      <span
+        title={trimmed}
+        className={[
+          "max-w-[10rem] shrink-0 truncate rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700",
+          className,
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {trimmed}
+      </span>
+    );
+  }
   const fallback = brandSvgDataUrl(id);
   const src = cachedLogo ?? upgraded.get(id) ?? fallback;
 
